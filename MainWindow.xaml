@@ -165,13 +165,13 @@
 
             <StackPanel x:Name="PageSettings" Grid.Row="1" MaxWidth="720" HorizontalAlignment="Left" Visibility="Collapsed">
                 <TextBlock Text="Цель для пинга (хост или IP)" Margin="0,0,0,4" />
-                <ui:TextBox x:Name="TxtHost" Text="yandex.ru" Margin="0,0,0,10" />
+                <ui:TextBox x:Name="TxtHost" Text="yandex.ru" TextChanged="SettingsField_Changed" Margin="0,0,0,10" />
 
                 <TextBlock Text="Количество пакетов (по умолчанию 100)" Margin="0,0,0,4" />
-                <ui:TextBox x:Name="TxtCount" Text="100" Margin="0,0,0,10" />
+                <ui:TextBox x:Name="TxtCount" Text="100" TextChanged="SettingsField_Changed" Margin="0,0,0,10" />
 
                 <TextBlock Text="Интервал между пакетами, мс (1000 = 1 сек)" Margin="0,0,0,4" />
-                <ui:TextBox x:Name="TxtInterval" Text="1000" Margin="0,0,0,10" />
+                <ui:TextBox x:Name="TxtInterval" Text="1000" TextChanged="SettingsField_Changed" Margin="0,0,0,10" />
 
                 <TextBlock Text="Режим подбора Download" Margin="0,0,0,4" />
                 <ComboBox x:Name="CmbPreset" SelectionChanged="CmbPreset_SelectionChanged" Width="440" HorizontalAlignment="Left" Margin="0,0,0,10">
@@ -182,20 +182,25 @@
                 </ComboBox>
 
                 <TextBlock Text="Дополнительные URL Download (через запятую, опционально)" Margin="0,0,0,4" />
-                <ui:TextBox x:Name="TxtDownUrl" Text="" Margin="0,0,0,10" />
+                <ui:TextBox x:Name="TxtDownUrl" Text="" TextChanged="SettingsField_Changed" Margin="0,0,0,10" />
 
                 <TextBlock Text="Дополнительные URL Upload (через запятую, опционально)" Margin="0,0,0,4" />
-                <ui:TextBox x:Name="TxtUpUrl" Text="" Margin="0,0,0,10" />
+                <ui:TextBox x:Name="TxtUpUrl" Text="" TextChanged="SettingsField_Changed" Margin="0,0,0,10" />
 
                 <TextBlock Text="Длительность каждого теста скорости, сек" Margin="0,0,0,4" />
-                <ui:TextBox x:Name="TxtSpeedSec" Text="15" Margin="0,0,0,10" />
+                <ui:TextBox x:Name="TxtSpeedSec" Text="15" TextChanged="SettingsField_Changed" Margin="0,0,0,10" />
 
                 <TextBlock Text="Тема интерфейса" Margin="0,0,0,4" />
-                <ComboBox x:Name="CmbTheme" SelectionChanged="CmbTheme_SelectionChanged" Width="220" HorizontalAlignment="Left">
+                <ComboBox x:Name="CmbTheme" SelectionChanged="CmbTheme_SelectionChanged" Width="220" HorizontalAlignment="Left" Margin="0,0,0,16">
                     <ComboBoxItem Content="Системная" IsSelected="True" />
                     <ComboBoxItem Content="Тёмная" />
                     <ComboBoxItem Content="Светлая" />
                 </ComboBox>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <ui:Button x:Name="BtnSaveSettings" Content="Сохранить" Click="SaveSettings_Click" Appearance="Primary" Width="150" />
+                    <TextBlock x:Name="TxtSettingsHint" Text="" VerticalAlignment="Center" Margin="12,0,0,0" Opacity="0.75" />
+                </StackPanel>
             </StackPanel>
         </Grid>
 
