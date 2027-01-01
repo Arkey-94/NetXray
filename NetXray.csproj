@@ -2,12 +2,19 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <UseWPF>true</UseWPF>
-  </PropertyGroup>
 
-  <ItemGroup>
-    <PackageReference Include="WPF-UI" Version="3.0.5" />
-  </ItemGroup>
+    <AssemblyTitle>NetXray — Сетевой рентген</AssemblyTitle>
+    <Product>NetXray</Product>
+    <Company>Arkey</Company>
+    <Copyright>© 2026–2027 Arkey</Copyright>
+
+    <AssemblyVersion>0.6.3.0</AssemblyVersion>
+    <FileVersion>0.6.3.0</FileVersion>
+    <Version>0.6.3-beta</Version>
+    <InformationalVersion>0.6.3-beta</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
 </Project>
