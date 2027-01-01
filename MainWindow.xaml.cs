@@ -359,4 +359,13 @@ public partial class MainWindow : FluentWindow
                 }
             });
 
-            await Task.When
+            await Task.WhenAll(downTasks);
+            downSw.Stop();
+            try { await uiTimer; } catch { }
+
+            double finalDown = (totalDown * 8.0) / (Math.Max(0.3, downSw.Elapsed.TotalSeconds) * 1_000_000.0);
+            TxtDownload.Text = totalDown > 0 ? $"{finalDown:F1} Мбит/с" : "ошибка";
+
+            TxtSpeedPhase.Text = $"Шаг 3/3: подбор узла и замер исходящей ({durationSec} сек)...";
+            string? activeUp = null;
+            foreach (var candidateUp in
