@@ -21,12 +21,11 @@ public partial class MainWindow : FluentWindow
     private CancellationTokenSource? _speedCts;
     private static readonly HttpClient _http = CreateHttpClient();
 
-    // Резервные точки для проверки доступности (без завязки на один сервер)
     private static readonly string[] FallbackDownloadUrls =
     [
-        "https://mirror.selectel.ru/ubuntu-releases/24.04/ubuntu-24.04.1-desktop-amd64.iso",
-        "https://mirror.yandex.ru/ubuntu-releases/24.04/ubuntu-24.04.1-desktop-amd64.iso",
-        "https://speed.cloudflare.com/__down?bytes=100000000"
+        "https://mirror.yandex.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso",
+        "https://mirror.selectel.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso",
+        "https://releases.ubuntu.com/24.04/ubuntu-24.04-desktop-amd64.iso"
     ];
 
     public MainWindow()
@@ -41,7 +40,7 @@ public partial class MainWindow : FluentWindow
             AutomaticDecompression = DecompressionMethods.None,
             MaxConnectionsPerServer = 16
         };
-        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
+        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) NetXray/1.0");
         client.DefaultRequestHeaders.Accept.ParseAdd("*/*");
         return client;
@@ -65,15 +64,15 @@ public partial class MainWindow : FluentWindow
         switch (CmbPreset.SelectedIndex)
         {
             case 0:
-                TxtDownUrl.Text = "https://mirror.selectel.ru/ubuntu-releases/24.04/ubuntu-24.04.1-desktop-amd64.iso";
+                TxtDownUrl.Text = "https://mirror.yandex.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso,https://mirror.selectel.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso";
                 TxtUpUrl.Text = "";
                 break;
             case 1:
-                TxtDownUrl.Text = "https://mirror.yandex.ru/ubuntu-releases/24.04/ubuntu-24.04.1-desktop-amd64.iso";
+                TxtDownUrl.Text = "https://mirror.selectel.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso";
                 TxtUpUrl.Text = "";
                 break;
             case 2:
-                TxtDownUrl.Text = "https://speed.cloudflare.com/__down?bytes=100000000";
+                TxtDownUrl.Text = "https://mirror.yandex.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso";
                 TxtUpUrl.Text = "";
                 break;
         }
@@ -199,11 +198,10 @@ public partial class MainWindow : FluentWindow
             try
             {
                 using var req = new HttpRequestMessage(HttpMethod.Get, url);
-                req.Headers.Range = new RangeHeaderValue(0, 65535);
                 using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-                if (resp.IsSuccessStatusCode || resp.StatusCode == HttpStatusCode.PartialContent)
+                if (resp.IsSuccessStatusCode)
                 {
-                    AppendLog($"[SPEED] Выбран рабочий источник: {url} ({(int)resp.StatusCode})");
+                    AppendLog($"[SPEED] Рабочий источник: {url} (HTTP {(int)resp.StatusCode})");
                     return url;
                 }
                 AppendLog($"[SPEED] Пропуск {url}: HTTP {(int)resp.StatusCode}");
