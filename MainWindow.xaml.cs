@@ -11,8 +11,10 @@ using System.Text.Json;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 
@@ -40,9 +42,18 @@ public partial class MainWindow : FluentWindow
         public string UpUrls { get; set; } = "";
         public int SpeedSec { get; set; } = 15;
         public int ThemeIndex { get; set; } = 0;
+        public int AccentIndex { get; set; } = 0;
+        public double Opacity { get; set; } = 1.0;
+        public bool AutoScrollLogs { get; set; } = true;
+    }
+
+    private sealed record LogEntry(DateTime Time, string Category, string Message)
+    {
+        public override string ToString() => $"[{Time:HH:mm:ss}] [{Category}] {Message}";
     }
 
     private readonly List<double> _pingHistory = new();
+    private readonly List<LogEntry> _logEntries = new();
     private CancellationTokenSource? _pingCts;
     private CancellationTokenSource? _speedCts;
     private int _pingIntervalMs = 1000;
@@ -81,6 +92,8 @@ public partial class MainWindow : FluentWindow
     public MainWindow()
     {
         InitializeComponent();
+        TxtSettingsPath.Text = SettingsFilePath;
+
         _saveResetTimer.Tick += (_, _) =>
         {
             _saveResetTimer.Stop();
@@ -90,7 +103,15 @@ public partial class MainWindow : FluentWindow
 
         LoadSettingsFromDisk();
         ApplySettingsFromUi(logChanges: false, persist: false);
-        AppendFullLog("Добро пожаловать. NetXray готов к работе");
+        SetStatusBadge("Готов к работе", "#22C55E");
+        AppendSummary("Добро пожаловать. NetXray готов к работе");
+        AppendFullLog("INFO", "Добро пожаловать. NetXray готов к работе");
+    }
+
+    private void SetStatusBadge(string text, string hexColor)
+    {
+        TxtStatus.Text = text;
+        StatusDot.Fill = (Brush)new BrushConverter().ConvertFromString(hexColor)!;
     }
 
     private void LoadSettingsFromDisk()
@@ -98,8 +119,7 @@ public partial class MainWindow : FluentWindow
         try
         {
             if (!File.Exists(SettingsFilePath)) return;
-            var json = File.ReadAllText(SettingsFilePath);
-            var cfg = JsonSerializer.Deserialize<AppSettings>(json);
+            var cfg = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsFilePath));
             if (cfg is null) return;
 
             _isLoadingSettings = true;
@@ -111,11 +131,17 @@ public partial class MainWindow : FluentWindow
             TxtUpUrl.Text = cfg.UpUrls ?? "";
             TxtSpeedSec.Text = Math.Clamp(cfg.SpeedSec, 5, 60).ToString();
             CmbTheme.SelectedIndex = Math.Clamp(cfg.ThemeIndex, 0, CmbTheme.Items.Count - 1);
+            CmbAccent.SelectedIndex = Math.Clamp(cfg.AccentIndex, 0, CmbAccent.Items.Count - 1);
+            SldOpacity.Value = Math.Clamp(cfg.Opacity, 0.70, 1.0);
+            ChkAutoScrollLogs.IsChecked = cfg.AutoScrollLogs;
+
             ApplyThemeByIndex(CmbTheme.SelectedIndex);
+            ApplyAccentByIndex(CmbAccent.SelectedIndex);
+            ApplyOpacity(SldOpacity.Value);
         }
         catch (Exception ex)
         {
-            AppendFullLog($"[SETTINGS ERR] Не удалось прочитать настройки: {ex.Message}");
+            AppendFullLog("ERR", $"Не удалось прочитать настройки: {ex.Message}");
         }
         finally
         {
@@ -125,8 +151,7 @@ public partial class MainWindow : FluentWindow
 
     private void SaveSettingsToDisk()
     {
-        var dir = Path.GetDirectoryName(SettingsFilePath)!;
-        Directory.CreateDirectory(dir);
+        Directory.CreateDirectory(Path.GetDirectoryName(SettingsFilePath)!);
 
         var cfg = new AppSettings
         {
@@ -137,11 +162,13 @@ public partial class MainWindow : FluentWindow
             DownUrls = TxtDownUrl.Text.Trim(),
             UpUrls = TxtUpUrl.Text.Trim(),
             SpeedSec = _appliedSpeedSec,
-            ThemeIndex = Math.Max(0, CmbTheme.SelectedIndex)
+            ThemeIndex = Math.Max(0, CmbTheme.SelectedIndex),
+            AccentIndex = Math.Max(0, CmbAccent.SelectedIndex),
+            Opacity = SldOpacity.Value,
+            AutoScrollLogs = ChkAutoScrollLogs.IsChecked == true
         };
 
-        var json = JsonSerializer.Serialize(cfg, new JsonSerializerOptions { WriteIndented = true });
-        File.WriteAllText(SettingsFilePath, json);
+        File.WriteAllText(SettingsFilePath, JsonSerializer.Serialize(cfg, new JsonSerializerOptions { WriteIndented = true }));
     }
 
     private static HttpClient CreateHttpClient()
@@ -159,11 +186,19 @@ public partial class MainWindow : FluentWindow
         return client;
     }
 
+    private void UpdateNavAppearances(string activeTab)
+    {
+        BtnDiag.Appearance = activeTab == "diag" ? ControlAppearance.Primary : ControlAppearance.Secondary;
+        BtnSettings.Appearance = activeTab == "settings" ? ControlAppearance.Primary : ControlAppearance.Secondary;
+        BtnLogs.Appearance = activeTab == "logs" ? ControlAppearance.Primary : ControlAppearance.Secondary;
+    }
+
     private void ShowDiag_Click(object sender, RoutedEventArgs e)
     {
         PageDiag.Visibility = Visibility.Visible;
         PageSettings.Visibility = Visibility.Collapsed;
         PageLogs.Visibility = Visibility.Collapsed;
+        UpdateNavAppearances("diag");
     }
 
     private void ShowSettings_Click(object sender, RoutedEventArgs e)
@@ -171,6 +206,7 @@ public partial class MainWindow : FluentWindow
         PageDiag.Visibility = Visibility.Collapsed;
         PageSettings.Visibility = Visibility.Visible;
         PageLogs.Visibility = Visibility.Collapsed;
+        UpdateNavAppearances("settings");
     }
 
     private void ShowLogs_Click(object sender, RoutedEventArgs e)
@@ -178,12 +214,8 @@ public partial class MainWindow : FluentWindow
         PageDiag.Visibility = Visibility.Collapsed;
         PageSettings.Visibility = Visibility.Collapsed;
         PageLogs.Visibility = Visibility.Visible;
-    }
-
-    private void ClearLogs_Click(object sender, RoutedEventArgs e)
-    {
-        TxtFullLog.Text = "";
-        TxtSummaryLog.Text = "";
+        UpdateNavAppearances("logs");
+        RenderFilteredLogs();
     }
 
     private void SettingsField_Changed(object sender, TextChangedEventArgs e)
@@ -192,11 +224,32 @@ public partial class MainWindow : FluentWindow
         ResetSaveButtonState();
     }
 
+    private void SettingsToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _isLoadingSettings) return;
+        ResetSaveButtonState();
+    }
+
+    private void SldOpacity_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsLoaded) return;
+        ApplyOpacity(e.NewValue);
+        if (!_isLoadingSettings)
+            ResetSaveButtonState();
+    }
+
+    private void ApplyOpacity(double value)
+    {
+        Opacity = Math.Clamp(value, 0.70, 1.0);
+        TxtOpacityLabel.Text = $"Прозрачность окна: {(int)Math.Round(Opacity * 100)}%";
+    }
+
     private void ResetSaveButtonState()
     {
         _saveResetTimer.Stop();
         BtnSaveSettings.Content = "Сохранить";
         TxtSettingsHint.Text = "Есть несохранённые изменения";
+        SetStatusBadge("Не сохранено", "#F59E0B");
     }
 
     private void SaveSettings_Click(object sender, RoutedEventArgs e)
@@ -204,6 +257,33 @@ public partial class MainWindow : FluentWindow
         ApplySettingsFromUi(logChanges: true, persist: true);
         BtnSaveSettings.Content = "Применено";
         TxtSettingsHint.Text = "Сохранено и применено";
+        SetStatusBadge("Готов к работе", "#22C55E");
+        _saveResetTimer.Stop();
+        _saveResetTimer.Start();
+    }
+
+    private void ResetSettings_Click(object sender, RoutedEventArgs e)
+    {
+        _isLoadingSettings = true;
+        TxtHost.Text = "yandex.ru";
+        TxtCount.Text = "100";
+        TxtInterval.Text = "1000";
+        CmbPreset.SelectedIndex = 0;
+        TxtDownUrl.Text = "";
+        TxtUpUrl.Text = "";
+        TxtSpeedSec.Text = "15";
+        CmbTheme.SelectedIndex = 0;
+        CmbAccent.SelectedIndex = 0;
+        SldOpacity.Value = 1.0;
+        ChkAutoScrollLogs.IsChecked = true;
+        _isLoadingSettings = false;
+
+        ApplyThemeByIndex(0);
+        ApplyAccentByIndex(0);
+        ApplyOpacity(1.0);
+        ApplySettingsFromUi(logChanges: true, persist: true);
+        BtnSaveSettings.Content = "Применено";
+        TxtSettingsHint.Text = "Сброшено к значениям по умолчанию";
         _saveResetTimer.Stop();
         _saveResetTimer.Start();
     }
@@ -218,6 +298,16 @@ public partial class MainWindow : FluentWindow
         _appliedCustomUpUrls = ParseCsvUrls(TxtUpUrl.Text);
         _appliedSpeedSec = int.TryParse(TxtSpeedSec.Text, out int s) ? Math.Clamp(s, 5, 60) : 15;
 
+        TxtPingTargetBadge.Text = $"• {_appliedHost}";
+        TxtSpeedSourceBadge.Text = _appliedPresetIndex switch
+        {
+            0 => "• CentOS 9 Yandex",
+            1 => "• Автоподбор",
+            2 => "• Встроенные CDN",
+            _ => "• Свой список"
+        };
+        TxtFooterPreset.Text = _appliedPresetIndex == 0 ? "Default: CentOS 9 Yandex" : $"Preset #{_appliedPresetIndex + 1}";
+
         if (persist)
         {
             try
@@ -226,12 +316,12 @@ public partial class MainWindow : FluentWindow
             }
             catch (Exception ex)
             {
-                AppendFullLog($"[SETTINGS ERR] Ошибка записи файла: {ex.Message}");
+                AppendFullLog("ERR", $"Ошибка записи файла: {ex.Message}");
             }
         }
 
         if (logChanges)
-            AppendFullLog($"[SETTINGS] Применено: host={_appliedHost}, packets={_appliedCount}, speedSec={_appliedSpeedSec}s, uploadDefault={DefaultUploadUrl}");
+            AppendFullLog("INFO", $"Применено: host={_appliedHost}, packets={_appliedCount}, speedSec={_appliedSpeedSec}s");
     }
 
     private static void ApplyThemeByIndex(int index)
@@ -244,23 +334,42 @@ public partial class MainWindow : FluentWindow
         }
     }
 
+    private void ApplyAccentByIndex(int index)
+    {
+        string hex = index switch
+        {
+            1 => "#10B981",
+            2 => "#8B5CF6",
+            3 => "#F59E0B",
+            _ => "#3B82F6"
+        };
+
+        var color = (Color)ColorConverter.ConvertFromString(hex);
+        Resources["AccentBrush"] = new SolidColorBrush(color);
+        Resources["PingAreaFillBrush"] = new LinearGradientBrush(
+            Color.FromArgb(0x55, color.R, color.G, color.B),
+            Color.FromArgb(0x06, color.R, color.G, color.B),
+            new Point(0, 0),
+            new Point(0, 1));
+    }
+
     private async void OpenRouter_Click(object sender, RoutedEventArgs e)
     {
         BtnRouter.IsEnabled = false;
-        TxtStatus.Text = "Поиск web-интерфейса роутера...";
+        SetStatusBadge("Поиск шлюза...", "#3B82F6");
         try
         {
             string? url = await ResolveRouterUrlAsync();
             if (url is not null)
             {
                 OpenInBrowser(url);
-                AppendFullLog($"[ROUTER] Открыт интерфейс: {url}");
-                TxtStatus.Text = $"Открыт {url}";
+                AppendFullLog("NET", $"Открыт интерфейс роутера: {url}");
+                SetStatusBadge($"Шлюз: {new Uri(url).Host}", "#22C55E");
             }
             else
             {
-                AppendFullLog("[ROUTER] Web-интерфейс роутера не найден (проверь шлюз или доступ в админку)");
-                TxtStatus.Text = "Роутер не найден";
+                AppendFullLog("ERR", "Web-интерфейс роутера не найден");
+                SetStatusBadge("Роутер не найден", "#F59E0B");
             }
         }
         finally
@@ -290,13 +399,7 @@ public partial class MainWindow : FluentWindow
             if (!ipCandidates.Contains(fallback))
                 ipCandidates.Add(fallback);
 
-        string[] domainCandidates =
-        [
-            "tplinkwifi.com",
-            "mwlogin.net",
-            "mykeenetic.com",
-            "miwifi.com"
-        ];
+        string[] domainCandidates = ["tplinkwifi.com", "mwlogin.net", "mykeenetic.com", "miwifi.com"];
 
         using var handler = new HttpClientHandler
         {
@@ -324,14 +427,8 @@ public partial class MainWindow : FluentWindow
         return null;
     }
 
-    private static void OpenInBrowser(string url)
-    {
-        Process.Start(new ProcessStartInfo
-        {
-            FileName = url,
-            UseShellExecute = true
-        });
-    }
+    private static void OpenInBrowser(string url) =>
+        Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
 
     private void CmbPreset_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -345,12 +442,73 @@ public partial class MainWindow : FluentWindow
     {
         if (!IsLoaded) return;
         ApplyThemeByIndex(CmbTheme.SelectedIndex);
-        if (!_isLoadingSettings)
-            ResetSaveButtonState();
+        if (!_isLoadingSettings) ResetSaveButtonState();
+    }
+
+    private void CmbAccent_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        ApplyAccentByIndex(CmbAccent.SelectedIndex);
+        if (!_isLoadingSettings) ResetSaveButtonState();
     }
 
     private void PingStop_Click(object sender, RoutedEventArgs e) => _pingCts?.Cancel();
     private void SpeedStop_Click(object sender, RoutedEventArgs e) => _speedCts?.Cancel();
+
+    private void LogSplitter_DragDelta(object sender, DragDeltaEventArgs e)
+    {
+        double nextHeight = Math.Max(152.0, LogCard.ActualHeight + e.VerticalChange);
+        LogCard.Height = nextHeight;
+        TxtSummaryLog.MinHeight = Math.Max(132.0, nextHeight - 44.0);
+    }
+
+    private void CopySummary_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(TxtSummaryLog.Text))
+            Clipboard.SetText(TxtSummaryLog.Text.Trim());
+    }
+
+    private void CmbLogFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        RenderFilteredLogs();
+    }
+
+    private void ClearLogs_Click(object sender, RoutedEventArgs e)
+    {
+        _logEntries.Clear();
+        TxtFullLog.Text = "";
+        TxtSummaryLog.Text = "";
+    }
+
+    private void ExportLogs_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog
+        {
+            FileName = $"netxray-logs-{DateTime.Now:yyyyMMdd-HHmmss}.txt",
+            Filter = "Text files (*.txt)|*.txt|All files (*.*)|*.*"
+        };
+        if (dialog.ShowDialog() == true)
+            File.WriteAllText(dialog.FileName, TxtFullLog.Text);
+    }
+
+    private void RenderFilteredLogs()
+    {
+        string filter = CmbLogFilter.SelectedIndex switch
+        {
+            1 => "ERR",
+            2 => "NET",
+            _ => "ALL"
+        };
+
+        var lines = _logEntries
+            .Where(x => filter == "ALL" || x.Category == filter)
+            .Select(x => x.ToString());
+
+        TxtFullLog.Text = string.Join(Environment.NewLine, lines);
+        if (ChkAutoScrollLogs.IsChecked == true)
+            TxtFullLog.ScrollToEnd();
+    }
 
     private async void Ping_Click(object sender, RoutedEventArgs e)
     {
@@ -367,12 +525,14 @@ public partial class MainWindow : FluentWindow
         BtnPingStop.IsEnabled = true;
         _pingHistory.Clear();
         PingLine.Points = new PointCollection();
+        PingArea.Points = new PointCollection();
+        PingLastDot.Visibility = Visibility.Collapsed;
         TxtPingEmpty.Visibility = Visibility.Collapsed;
         PingProgress.Maximum = count;
         PingProgress.Value = 0;
-        TxtStatus.Text = $"Пингуем {host} ({count} пак., {intervalMs} мс)...";
+        SetStatusBadge($"Пинг: {host}", "#3B82F6");
         AppendSummary("Запуск пинг-теста");
-        AppendFullLog($"[PING START] host={host}, count={count}, interval={intervalMs}ms");
+        AppendFullLog("NET", $"Ping start -> {host} ({count} pkts, {intervalMs} ms)");
 
         var rtts = new List<double>();
         int lost = 0;
@@ -386,25 +546,22 @@ public partial class MainWindow : FluentWindow
                 ct.ThrowIfCancellationRequested();
                 sent++;
                 var sw = Stopwatch.StartNew();
+                double lastRtt = 0;
+                bool ok = false;
                 try
                 {
                     var reply = await ping.SendPingAsync(host, 2000);
                     sw.Stop();
                     if (reply.Status == IPStatus.Success)
                     {
-                        double rtt = reply.RoundtripTime > 0 ? reply.RoundtripTime : Math.Max(0.1, sw.Elapsed.TotalMilliseconds);
-                        rtts.Add(rtt);
-                        _pingHistory.Add(rtt);
+                        lastRtt = reply.RoundtripTime > 0 ? reply.RoundtripTime : Math.Max(0.1, sw.Elapsed.TotalMilliseconds);
+                        rtts.Add(lastRtt);
+                        _pingHistory.Add(lastRtt);
+                        ok = true;
                     }
-                    else
-                    {
-                        lost++;
-                    }
+                    else lost++;
                 }
-                catch
-                {
-                    lost++;
-                }
+                catch { lost++; }
 
                 double lossPct = (double)lost / sent * 100.0;
                 double avg = rtts.Count > 0 ? rtts.Average() : 0;
@@ -416,31 +573,29 @@ public partial class MainWindow : FluentWindow
                 TxtPing.Text = rtts.Count > 0 ? $"{avg:F1} / {max:F1} мс" : "таймаут";
                 TxtJitter.Text = $"{jitter:F1} мс";
                 TxtLoss.Text = $"{lossPct:F1}% ({sent}/{count})";
+                TxtGraphOverlay.Text = $"Последний: {(ok ? $"{lastRtt:F1} мс" : "loss")} • Потери: {lossPct:F1}%";
                 PingProgress.Value = sent;
                 RedrawPingGraph(count);
 
                 if (i < count - 1)
-                {
-                    int waitMs = Math.Max(50, intervalMs - (int)sw.ElapsedMilliseconds);
-                    await Task.Delay(waitMs, ct);
-                }
+                    await Task.Delay(Math.Max(50, intervalMs - (int)sw.ElapsedMilliseconds), ct);
             }
 
             double finalLoss = sent > 0 ? (double)lost / sent * 100.0 : 0;
             string summaryResult = $"ср/макс {TxtPing.Text}, jitter {TxtJitter.Text}, потери {finalLoss:F1}%";
             AppendSummary($"Пинг-тест окончен: {summaryResult}");
-            AppendFullLog($"[PING] {host}: отправлено={sent}, потери={lost} ({finalLoss:F1}%), {summaryResult}");
+            AppendFullLog("NET", $"Ping finished: {summaryResult}");
         }
         catch (OperationCanceledException)
         {
             AppendSummary($"Пинг-тест остановлен ({sent}/{count})");
-            AppendFullLog($"[PING] Остановлено пользователем ({sent}/{count})");
+            AppendFullLog("NET", $"Ping stopped ({sent}/{count})");
         }
         finally
         {
             BtnPingStart.IsEnabled = true;
             BtnPingStop.IsEnabled = false;
-            TxtStatus.Text = "Готово";
+            SetStatusBadge("Готов к работе", "#22C55E");
         }
     }
 
@@ -453,6 +608,7 @@ public partial class MainWindow : FluentWindow
             TxtTimeMid.Text = "—";
             TxtTimeEnd.Text = "—";
             TxtPingEmpty.Visibility = Visibility.Visible;
+            PingLastDot.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -468,16 +624,33 @@ public partial class MainWindow : FluentWindow
         TxtTimeMid.Text = $"{totalSec * 0.5:F0}s";
         TxtTimeEnd.Text = totalSlots > _pingHistory.Count ? $"{elapsedSec:F0}s / {totalSec:F0}s" : $"{totalSec:F0}s";
 
-        var pts = new PointCollection();
+        var linePts = new PointCollection();
+        var areaPts = new PointCollection();
         int denom = Math.Max(1, _pingHistory.Count - 1);
+
         for (int i = 0; i < _pingHistory.Count; i++)
         {
             double x = _pingHistory.Count == 1 ? 400.0 : i * (800.0 / denom);
             double normalized = Math.Clamp(_pingHistory[i] / maxVal, 0.0, 1.0);
             double y = 120.0 - normalized * 100.0;
-            pts.Add(new Point(x, y));
+            var pt = new Point(x, y);
+            linePts.Add(pt);
+            areaPts.Add(pt);
         }
-        PingLine.Points = pts;
+
+        if (areaPts.Count > 0)
+        {
+            areaPts.Add(new Point(areaPts[^1].X, 140.0));
+            areaPts.Insert(0, new Point(areaPts[0].X, 140.0));
+
+            var last = linePts[^1];
+            Canvas.SetLeft(PingLastDot, last.X - 4);
+            Canvas.SetTop(PingLastDot, last.Y - 4);
+            PingLastDot.Visibility = Visibility.Visible;
+        }
+
+        PingLine.Points = linePts;
+        PingArea.Points = areaPts;
     }
 
     private async Task<string?> PickFastestDownloadUrlAsync(string[] candidates, CancellationToken ct)
@@ -501,8 +674,7 @@ public partial class MainWindow : FluentWindow
                     using var req = new HttpRequestMessage(HttpMethod.Get, url);
                     req.Headers.Range = new RangeHeaderValue(0, 16 * 1024 * 1024);
                     using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ctsProbe.Token);
-                    if (!resp.IsSuccessStatusCode)
-                        continue;
+                    if (!resp.IsSuccessStatusCode) continue;
                     await using var stream = await resp.Content.ReadAsStreamAsync(ctsProbe.Token);
                     while (sw.ElapsedMilliseconds < 2000)
                     {
@@ -511,30 +683,18 @@ public partial class MainWindow : FluentWindow
                         bytes += read;
                     }
                 }
-                finally
-                {
-                    ArrayPool<byte>.Shared.Return(buf);
-                }
+                finally { ArrayPool<byte>.Shared.Return(buf); }
 
                 sw.Stop();
-                double sec = Math.Max(0.2, sw.Elapsed.TotalSeconds);
-                double mbps = (bytes * 8.0) / (sec * 1_000_000.0);
-
-                if (bytes > 0 && mbps > bestMbps)
-                {
-                    bestMbps = mbps;
-                    bestUrl = url;
-                }
+                double mbps = (bytes * 8.0) / (Math.Max(0.2, sw.Elapsed.TotalSeconds) * 1_000_000.0);
+                if (bytes > 0 && mbps > bestMbps) { bestMbps = mbps; bestUrl = url; }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch (Exception ex)
-            {
-                AppendFullLog($"[PROBE SKIP] {url}: {ex.GetBaseException().Message}");
-            }
+            catch (Exception ex) { AppendFullLog("ERR", $"Probe skip {url}: {ex.GetBaseException().Message}"); }
         }
 
         if (bestUrl is not null)
-            AppendFullLog($"[SPEED] Автовыбор Download: {bestUrl} (~{bestMbps:F1} Мбит/с)");
+            AppendFullLog("NET", $"Auto download: {bestUrl} (~{bestMbps:F1} Mbps)");
 
         return bestUrl;
     }
@@ -575,9 +735,9 @@ public partial class MainWindow : FluentWindow
         TxtSpeedPing.Text = "— мс";
         TxtDownload.Text = "— Мбит/с";
         TxtUpload.Text = "— Мбит/с";
-        TxtStatus.Text = "Идёт замер скорости...";
+        SetStatusBadge("Замер скорости", "#3B82F6");
         AppendSummary("Запуск замера скорости");
-        AppendFullLog($"[SPEED START] host={host}, duration={durationSec}s");
+        AppendFullLog("NET", $"Speedtest start -> host={host}, duration={durationSec}s");
 
         try
         {
@@ -607,7 +767,7 @@ public partial class MainWindow : FluentWindow
             if (_appliedPresetIndex == 0 && customDownUrls.Length == 0)
             {
                 activeUrl = DefaultDownloadUrl;
-                AppendFullLog($"[SPEED] Режим по-умолчанию Download: {activeUrl}");
+                AppendFullLog("NET", $"Default Download: {activeUrl}");
             }
             else
             {
@@ -619,9 +779,9 @@ public partial class MainWindow : FluentWindow
             {
                 TxtDownload.Text = "нет доступа";
                 TxtUpload.Text = "нет узла";
-                TxtSpeedPhase.Text = "Не удалось подобрать источник Download (проверь лог / свой URL)";
+                TxtSpeedPhase.Text = "Не удалось подобрать источник Download";
                 AppendSummary("Замер скорости окончен: скорость загрузки нет доступа");
-                AppendFullLog("[SPEED ERR] Автоподбор не нашёл доступный источник Download.");
+                AppendFullLog("ERR", "Download source not found.");
                 return;
             }
 
@@ -664,10 +824,7 @@ public partial class MainWindow : FluentWindow
                             Interlocked.Add(ref totalDown, read);
                     }
                 }
-                finally
-                {
-                    ArrayPool<byte>.Shared.Return(buf);
-                }
+                finally { ArrayPool<byte>.Shared.Return(buf); }
             });
 
             await Task.WhenAll(downTasks);
@@ -690,7 +847,7 @@ public partial class MainWindow : FluentWindow
                     if (probeResp.IsSuccessStatusCode)
                     {
                         activeUp = candidateUp;
-                        AppendFullLog($"[UPLOAD] Выбран узел: {candidateUp}");
+                        AppendFullLog("NET", $"Upload node: {candidateUp}");
                         break;
                     }
                 }
@@ -702,9 +859,9 @@ public partial class MainWindow : FluentWindow
             {
                 TxtUpload.Text = "лимит / нет узла";
                 SpeedProgress.Value = 100;
-                TxtSpeedPhase.Text = "Готово (публичные узлы Upload ограничили/отклонили запросы)";
+                TxtSpeedPhase.Text = "Готово (публичные узлы Upload ограничили запросы)";
                 AppendSummary($"Замер скорости окончен: скорость загрузки {downText}");
-                AppendFullLog($"[SPEED] Ping={TxtSpeedPing.Text}, Down={downText}, Up=лимит/нет узла");
+                AppendFullLog("NET", $"Speed finished: Ping={TxtSpeedPing.Text}, Down={downText}, Up=limit");
                 return;
             }
 
@@ -749,11 +906,7 @@ public partial class MainWindow : FluentWindow
                         Interlocked.Add(ref totalUp, payload.Length);
                     }
                     catch (OperationCanceledException) { throw; }
-                    catch
-                    {
-                        errors++;
-                        if (errors >= 3) break;
-                    }
+                    catch { errors++; if (errors >= 3) break; }
                 }
             });
 
@@ -767,35 +920,35 @@ public partial class MainWindow : FluentWindow
             SpeedProgress.Value = 100;
             TxtSpeedPhase.Text = "Замер завершён";
             AppendSummary($"Замер скорости окончен: скорость загрузки {downText}");
-            AppendFullLog($"[SPEED] Ping={TxtSpeedPing.Text}, Down={downText}, Up={upText}");
+            AppendFullLog("NET", $"Speed finished: Ping={TxtSpeedPing.Text}, Down={downText}, Up={upText}");
         }
         catch (OperationCanceledException)
         {
             TxtSpeedPhase.Text = "Остановлено";
             AppendSummary("Замер скорости остановлен");
-            AppendFullLog("[SPEED] Замер остановлен");
+            AppendFullLog("NET", "Speedtest stopped");
         }
         catch (Exception ex)
         {
             TxtSpeedPhase.Text = "Ошибка замера";
             AppendSummary("Замер скорости окончен: ошибка");
-            AppendFullLog($"[SPEED ERR] {ex.Message}");
+            AppendFullLog("ERR", ex.Message);
         }
         finally
         {
             BtnSpeedStart.IsEnabled = true;
             BtnSpeedStop.IsEnabled = false;
-            TxtStatus.Text = "Готово";
+            SetStatusBadge("Готов к работе", "#22C55E");
         }
     }
 
-    private void AppendSummary(string message)
-    {
+    private void AppendSummary(string message) =>
         TxtSummaryLog.Text = $"[{DateTime.Now:HH:mm:ss}]: {message}\n" + TxtSummaryLog.Text;
-    }
 
-    private void AppendFullLog(string line)
+    private void AppendFullLog(string category, string message)
     {
-        TxtFullLog.Text = $"[{DateTime.Now:HH:mm:ss}] {line}\n" + TxtFullLog.Text;
+        _logEntries.Add(new LogEntry(DateTime.Now, category, message));
+        if (PageLogs.Visibility == Visibility.Visible)
+            RenderFilteredLogs();
     }
 }
