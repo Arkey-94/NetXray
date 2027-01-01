@@ -17,6 +17,9 @@ namespace NetXray;
 
 public partial class MainWindow : FluentWindow
 {
+    private const string DefaultDownloadUrl =
+        "https://mirror.yandex.ru/centos-stream/9-stream/BaseOS/x86_64/iso/CentOS-Stream-9-latest-x86_64-dvd1.iso";
+
     private readonly List<double> _pingHistory = new();
     private CancellationTokenSource? _pingCts;
     private CancellationTokenSource? _speedCts;
@@ -25,6 +28,7 @@ public partial class MainWindow : FluentWindow
 
     private static readonly string[] AutoDownloadCandidates =
     [
+        DefaultDownloadUrl,
         "https://speedtest.selectel.ru/100MB",
         "https://mirror.yandex.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso",
         "https://mirror.selectel.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso",
@@ -36,7 +40,6 @@ public partial class MainWindow : FluentWindow
 
     private static readonly string[] AutoUploadCandidates =
     [
-        "https://speedtest.selectel.ru/",
         "https://speed.cloudflare.com/__up",
         "https://eu.httpbin.org/post",
         "https://httpbin.org/post"
@@ -167,7 +170,7 @@ public partial class MainWindow : FluentWindow
     private void CmbPreset_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!IsLoaded || TxtDownUrl is null) return;
-        if (CmbPreset.SelectedIndex == 1)
+        if (CmbPreset.SelectedIndex == 2)
             TxtDownUrl.Text = "";
     }
 
@@ -366,23 +369,30 @@ public partial class MainWindow : FluentWindow
         return bestUrl;
     }
 
+    private static string[] ParseCsvUrls(string? raw) =>
+        (raw ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct()
+            .ToArray();
+
     private async void Speed_Click(object sender, RoutedEventArgs e)
     {
         _speedCts?.Cancel();
         _speedCts = new CancellationTokenSource();
         var ct = _speedCts.Token;
 
-        var customUrls = TxtDownUrl.Text
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Distinct()
-            .ToArray();
+        var customDownUrls = ParseCsvUrls(TxtDownUrl.Text);
+        var customUpUrls = ParseCsvUrls(TxtUpUrl.Text);
 
         string[] candidates = CmbPreset.SelectedIndex switch
         {
-            1 => AutoDownloadCandidates,
-            2 => customUrls.Length > 0 ? customUrls : AutoDownloadCandidates,
-            _ => customUrls.Concat(AutoDownloadCandidates).Distinct().ToArray()
+            0 => customDownUrls.Length > 0 ? customDownUrls.Concat([DefaultDownloadUrl]).Distinct().ToArray() : [DefaultDownloadUrl],
+            2 => AutoDownloadCandidates,
+            3 => customDownUrls.Length > 0 ? customDownUrls : AutoDownloadCandidates,
+            _ => customDownUrls.Concat(AutoDownloadCandidates).Distinct().ToArray()
         };
+
+        string[] uploadCandidates = customUpUrls.Concat(AutoUploadCandidates).Distinct().ToArray();
 
         string host = string.IsNullOrWhiteSpace(TxtHost.Text) ? "yandex.ru" : TxtHost.Text.Trim();
         int durationSec = int.TryParse(TxtSpeedSec.Text, out int s) ? Math.Clamp(s, 5, 60) : 15;
@@ -419,8 +429,18 @@ public partial class MainWindow : FluentWindow
             }
             TxtSpeedPing.Text = pings.Count > 0 ? $"{pings.Average():F1} мс" : "—";
 
-            TxtSpeedPhase.Text = "Шаг 2/3: автоподбор самого быстрого Download...";
-            string? activeUrl = await PickFastestDownloadUrlAsync(candidates, ct);
+            string? activeUrl;
+            if (CmbPreset.SelectedIndex == 0 && customDownUrls.Length == 0)
+            {
+                activeUrl = DefaultDownloadUrl;
+                AppendLog($"[SPEED] Режим по-умолчанию Download: {activeUrl}");
+            }
+            else
+            {
+                TxtSpeedPhase.Text = "Шаг 2/3: автоподбор самого быстрого Download...";
+                activeUrl = await PickFastestDownloadUrlAsync(candidates, ct);
+            }
+
             if (activeUrl is null)
             {
                 TxtDownload.Text = "нет доступа";
@@ -484,7 +504,7 @@ public partial class MainWindow : FluentWindow
 
             TxtSpeedPhase.Text = $"Шаг 3/3: подбор узла и замер исходящей ({durationSec} сек)...";
             string? activeUp = null;
-            foreach (var candidateUp in AutoUploadCandidates)
+            foreach (var candidateUp in uploadCandidates)
             {
                 ct.ThrowIfCancellationRequested();
                 try
