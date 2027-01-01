@@ -23,9 +23,11 @@ public partial class MainWindow : FluentWindow
 
     private static readonly string[] FallbackDownloadUrls =
     [
+        "https://ash-speed.hetzner.com/100MB.bin",
+        "https://fsn1-speed.hetzner.com/100MB.bin",
+        "https://hel1-speed.hetzner.com/100MB.bin",
         "https://mirror.yandex.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso",
-        "https://mirror.selectel.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso",
-        "https://releases.ubuntu.com/24.04/ubuntu-24.04-desktop-amd64.iso"
+        "https://mirror.selectel.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso"
     ];
 
     public MainWindow()
@@ -38,9 +40,9 @@ public partial class MainWindow : FluentWindow
         var handler = new HttpClientHandler
         {
             AutomaticDecompression = DecompressionMethods.None,
-            MaxConnectionsPerServer = 16
+            MaxConnectionsPerServer = 24
         };
-        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
+        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(25) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) NetXray/1.0");
         client.DefaultRequestHeaders.Accept.ParseAdd("*/*");
         return client;
@@ -64,16 +66,13 @@ public partial class MainWindow : FluentWindow
         switch (CmbPreset.SelectedIndex)
         {
             case 0:
-                TxtDownUrl.Text = "https://mirror.yandex.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso,https://mirror.selectel.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso";
-                TxtUpUrl.Text = "";
+                TxtDownUrl.Text = "https://ash-speed.hetzner.com/100MB.bin,https://fsn1-speed.hetzner.com/100MB.bin,https://mirror.yandex.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso";
                 break;
             case 1:
-                TxtDownUrl.Text = "https://mirror.selectel.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso";
-                TxtUpUrl.Text = "";
+                TxtDownUrl.Text = "https://ash-speed.hetzner.com/100MB.bin,https://fsn1-speed.hetzner.com/100MB.bin,https://hel1-speed.hetzner.com/100MB.bin";
                 break;
             case 2:
-                TxtDownUrl.Text = "https://mirror.yandex.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso";
-                TxtUpUrl.Text = "";
+                TxtDownUrl.Text = "https://mirror.yandex.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso,https://mirror.selectel.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso";
                 break;
         }
     }
@@ -274,7 +273,7 @@ public partial class MainWindow : FluentWindow
                 return;
             }
 
-            TxtSpeedPhase.Text = $"Шаг 2/3: замер входящей ({durationSec} сек, 4 потока)...";
+            TxtSpeedPhase.Text = $"Шаг 2/3: замер входящей ({durationSec} сек, 6 потоков)...";
             var downDuration = TimeSpan.FromSeconds(durationSec);
             var downSw = Stopwatch.StartNew();
             long totalDown = 0;
@@ -295,7 +294,7 @@ public partial class MainWindow : FluentWindow
                 }
             }, ct);
 
-            var downTasks = Enumerable.Range(0, 4).Select(async _ =>
+            var downTasks = Enumerable.Range(0, 6).Select(async _ =>
             {
                 byte[] buf = ArrayPool<byte>.Shared.Rent(262144);
                 try
@@ -330,7 +329,7 @@ public partial class MainWindow : FluentWindow
             {
                 TxtUpload.Text = "нет URL";
                 SpeedProgress.Value = 100;
-                TxtSpeedPhase.Text = "Готово (для Upload укажите свой URL в настройках)";
+                TxtSpeedPhase.Text = "Готово (для Upload укажите свой сервер в настройках)";
                 AppendLog($"[SPEED] Ping={TxtSpeedPing.Text}, Down={finalDown:F1} Мбит/с, Up=не задан");
                 return;
             }
@@ -340,8 +339,8 @@ public partial class MainWindow : FluentWindow
             var upSw = Stopwatch.StartNew();
             long totalUp = 0;
 
-            byte[] payload = new byte[512 * 1024];
-            var upTasks = Enumerable.Range(0, 2).Select(async _ =>
+            byte[] payload = new byte[1024 * 1024];
+            var upTasks = Enumerable.Range(0, 4).Select(async _ =>
             {
                 int errors = 0;
                 while (upSw.Elapsed < upDuration && !ct.IsCancellationRequested)
