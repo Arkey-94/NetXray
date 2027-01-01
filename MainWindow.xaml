@@ -126,16 +126,19 @@
             <ScrollViewer x:Name="PageSettings" Grid.Row="1" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                 <StackPanel MaxWidth="620" HorizontalAlignment="Left">
                     <TextBlock Text="Цель для пинга (хост или IP)" Margin="0,0,0,4" />
-                    <ui:TextBox x:Name="TxtHost" Text="1.1.1.1" Margin="0,0,0,12" />
+                    <ui:TextBox x:Name="TxtHost" Text="yandex.ru" Margin="0,0,0,12" />
 
                     <TextBlock Text="Количество пакетов (по умолчанию 100)" Margin="0,0,0,4" />
                     <ui:TextBox x:Name="TxtCount" Text="100" Margin="0,0,0,12" />
 
+                    <TextBlock Text="Интервал между пакетами, мс (1000 = 1 сек)" Margin="0,0,0,4" />
+                    <ui:TextBox x:Name="TxtInterval" Text="1000" Margin="0,0,0,12" />
+
                     <TextBlock Text="URL для теста входящей скорости (Download)" Margin="0,0,0,4" />
-                    <ui:TextBox x:Name="TxtDownUrl" Text="https://speed.cloudflare.com/__down?bytes=100000000" Margin="0,0,0,12" />
+                    <ui:TextBox x:Name="TxtDownUrl" Text="https://ash-speed.hetzner.com/100MB.bin" Margin="0,0,0,12" />
 
                     <TextBlock Text="URL для теста исходящей скорости (Upload)" Margin="0,0,0,4" />
-                    <ui:TextBox x:Name="TxtUpUrl" Text="https://speed.cloudflare.com/__up" Margin="0,0,0,12" />
+                    <ui:TextBox x:Name="TxtUpUrl" Text="https://httpbin.org/post" Margin="0,0,0,12" />
 
                     <TextBlock Text="Тема интерфейса" Margin="0,0,0,4" />
                     <ComboBox x:Name="CmbTheme" SelectionChanged="CmbTheme_SelectionChanged" Width="220" HorizontalAlignment="Left">
