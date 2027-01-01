@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Linq;
 using System.Net;
@@ -56,16 +57,16 @@ public partial class MainWindow : FluentWindow
         switch (CmbPreset.SelectedIndex)
         {
             case 0:
-                TxtDownUrl.Text = "https://mirror.selectel.ru/ubuntu-releases/24.04/ubuntu-24.04.1-desktop-amd64.iso";
+                TxtDownUrl.Text = "https://mirror.selectel.ru/ubuntu-releases/24.04/ubuntu-24.04.1-desktop-amd64.iso,https://mirror.yandex.ru/ubuntu-releases/24.04/ubuntu-24.04.1-desktop-amd64.iso";
                 TxtUpUrl.Text = "";
                 break;
             case 1:
-                TxtDownUrl.Text = "https://mirror.yandex.ru/ubuntu-releases/24.04/ubuntu-24.04.1-desktop-amd64.iso";
+                TxtDownUrl.Text = "https://mirror.selectel.ru/ubuntu-releases/24.04/ubuntu-24.04.1-desktop-amd64.iso";
                 TxtUpUrl.Text = "";
                 break;
             case 2:
-                TxtDownUrl.Text = "https://ash-speed.hetzner.com/100MB.bin";
-                TxtUpUrl.Text = "https://speed.cloudflare.com/__up";
+                TxtDownUrl.Text = "https://mirror.yandex.ru/ubuntu-releases/24.04/ubuntu-24.04.1-desktop-amd64.iso";
+                TxtUpUrl.Text = "";
                 break;
         }
     }
@@ -188,9 +189,19 @@ public partial class MainWindow : FluentWindow
         _speedCts = new CancellationTokenSource();
         var ct = _speedCts.Token;
 
-        string downUrl = TxtDownUrl.Text.Trim();
+        var urls = TxtDownUrl.Text
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct()
+            .ToArray();
         string upUrl = TxtUpUrl.Text.Trim();
         string host = string.IsNullOrWhiteSpace(TxtHost.Text) ? "yandex.ru" : TxtHost.Text.Trim();
+        int durationSec = int.TryParse(TxtSpeedSec.Text, out int s) ? Math.Clamp(s, 5, 60) : 15;
+
+        if (urls.Length == 0)
+        {
+            AppendLog("[SPEED ERR] Не задан ни один URL для входящей скорости.");
+            return;
+        }
 
         BtnSpeedStart.IsEnabled = false;
         BtnSpeedStop.IsEnabled = true;
@@ -202,7 +213,7 @@ public partial class MainWindow : FluentWindow
 
         try
         {
-            TxtSpeedPhase.Text = "Шаг 1/3: замер пинга...";
+            TxtSpeedPhase.Text = "Шаг 1/3: замер пинга до цели...";
             var pings = new List<double>();
             using (var p = new Ping())
             {
@@ -219,17 +230,17 @@ public partial class MainWindow : FluentWindow
                     }
                     catch { }
                     SpeedProgress.Value = (i + 1) * 2;
-                    await Task.Delay(200, ct);
+                    await Task.Delay(180, ct);
                 }
             }
             double sPing = pings.Count > 0 ? pings.Average() : 0;
             TxtSpeedPing.Text = pings.Count > 0 ? $"{sPing:F1} мс" : "—";
 
-            TxtSpeedPhase.Text = "Шаг 2/3: замер входящей скорости (15 сек, 12 потоков)...";
-            var downDuration = TimeSpan.FromSeconds(15);
+            TxtSpeedPhase.Text = $"Шаг 2/3: замер входящей ({durationSec} сек, {urls.Length} зеркал × 6 потоков)...";
+            var downDuration = TimeSpan.FromSeconds(durationSec);
             var downSw = Stopwatch.StartNew();
             long totalDown = 0;
-            const int streamsCount = 12;
+            int failedUrls = 0;
 
             var uiTimer = Task.Run(async () =>
             {
@@ -237,7 +248,7 @@ public partial class MainWindow : FluentWindow
                 {
                     double sec = Math.Max(0.3, downSw.Elapsed.TotalSeconds);
                     double mbps = (Interlocked.Read(ref totalDown) * 8.0) / (sec * 1_000_000.0);
-                    double pct = 10 + Math.Min(1.0, sec / downDuration.TotalSeconds) * 50.0;
+                    double pct = 10 + Math.Min(1.0, sec / downDuration.TotalSeconds) * 55.0;
                     await Dispatcher.InvokeAsync(() =>
                     {
                         TxtDownload.Text = $"{mbps:F1} Мбит/с";
@@ -247,53 +258,65 @@ public partial class MainWindow : FluentWindow
                 }
             }, ct);
 
-            var downTasks = Enumerable.Range(0, streamsCount).Select(async _ =>
+            const int perUrlStreams = 6;
+            var downTasks = urls.SelectMany(url => Enumerable.Range(0, perUrlStreams).Select(async _ =>
             {
-                byte[] buf = new byte[262144];
-                while (downSw.Elapsed < downDuration && !ct.IsCancellationRequested)
+                byte[] buf = ArrayPool<byte>.Shared.Rent(262144);
+                try
                 {
-                    try
+                    while (downSw.Elapsed < downDuration && !ct.IsCancellationRequested)
                     {
-                        using var req = new HttpRequestMessage(HttpMethod.Get, downUrl);
-                        req.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true };
-                        using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-                        if (!resp.IsSuccessStatusCode)
+                        try
                         {
-                            await Task.Delay(500, ct);
-                            continue;
-                        }
-                        await using var stream = await resp.Content.ReadAsStreamAsync(ct);
+                            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                            req.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true };
+                            using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+                            if (!resp.IsSuccessStatusCode)
+                            {
+                                Interlocked.Increment(ref failedUrls);
+                                await Task.Delay(600, ct);
+                                continue;
+                            }
+                            await using var stream = await resp.Content.ReadAsStreamAsync(ct);
 
-                        int read;
-                        while ((read = await stream.ReadAsync(buf, ct)) > 0 && downSw.Elapsed < downDuration)
-                            Interlocked.Add(ref totalDown, read);
+                            int read;
+                            while ((read = await stream.ReadAsync(buf.AsMemory(0, buf.Length), ct)) > 0 && downSw.Elapsed < downDuration)
+                                Interlocked.Add(ref totalDown, read);
+                        }
+                        catch (OperationCanceledException) { throw; }
+                        catch
+                        {
+                            Interlocked.Increment(ref failedUrls);
+                            await Task.Delay(400, ct);
+                        }
                     }
-                    catch (OperationCanceledException) { throw; }
-                    catch { await Task.Delay(300, ct); }
                 }
-            });
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(buf);
+                }
+            }));
 
             await Task.WhenAll(downTasks);
             downSw.Stop();
             try { await uiTimer; } catch { }
 
             double finalDown = (totalDown * 8.0) / (Math.Max(0.3, downSw.Elapsed.TotalSeconds) * 1_000_000.0);
-            TxtDownload.Text = $"{finalDown:F1} Мбит/с";
+            TxtDownload.Text = totalDown > 0 ? $"{finalDown:F1} Мбит/с" : "ошибка зеркала";
 
             if (string.IsNullOrWhiteSpace(upUrl))
             {
                 TxtUpload.Text = "нет URL";
                 SpeedProgress.Value = 100;
-                TxtSpeedPhase.Text = "Замер завершён (Upload URL не задан)";
-                AppendLog($"[SPEED] Ping={TxtSpeedPing.Text}, Down={finalDown:F1} Мбит/с, Up=не задан");
+                TxtSpeedPhase.Text = "Замер завершён (Upload требует свой сервер приёма)";
+                AppendLog($"[SPEED] Ping={TxtSpeedPing.Text}, Down={finalDown:F1} Мбит/с ({urls.Length} зерк.), Up=не задан");
                 return;
             }
 
-            TxtSpeedPhase.Text = "Шаг 3/3: замер исходящей скорости (15 сек)...";
-            var upDuration = TimeSpan.FromSeconds(15);
+            TxtSpeedPhase.Text = $"Шаг 3/3: замер исходящей ({durationSec} сек)...";
+            var upDuration = TimeSpan.FromSeconds(durationSec);
             var upSw = Stopwatch.StartNew();
             long totalUp = 0;
-            int rateLimited = 0;
 
             var upUiTimer = Task.Run(async () =>
             {
@@ -301,48 +324,42 @@ public partial class MainWindow : FluentWindow
                 {
                     double sec = Math.Max(0.3, upSw.Elapsed.TotalSeconds);
                     double mbps = (Interlocked.Read(ref totalUp) * 8.0) / (sec * 1_000_000.0);
-                    double pct = 60.0 + Math.Min(1.0, sec / upDuration.TotalSeconds) * 40.0;
+                    double pct = 65.0 + Math.Min(1.0, sec / upDuration.TotalSeconds) * 35.0;
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        TxtUpload.Text = totalUp > 0 ? $"{mbps:F1} Мбит/с" : (rateLimited > 0 ? "лимит 429" : "— Мбит/с");
+                        TxtUpload.Text = totalUp > 0 ? $"{mbps:F1} Мбит/с" : "— Мбит/с";
                         SpeedProgress.Value = pct;
                     });
                     await Task.Delay(200, ct);
                 }
             }, ct);
 
-            byte[] payload = new byte[512 * 1024];
-            var upTasks = Enumerable.Range(0, 2).Select(async _ =>
+            byte[] payload = new byte[1024 * 1024];
+            var upTasks = Enumerable.Range(0, 4).Select(async _ =>
             {
-                int consecutiveLimits = 0;
+                int errors = 0;
                 while (upSw.Elapsed < upDuration && !ct.IsCancellationRequested)
                 {
                     try
                     {
                         using var content = new ByteArrayContent(payload);
                         using var resp = await _http.PostAsync(upUrl, content, ct);
-                        int code = (int)resp.StatusCode;
-                        if (code == 429 || code == 403 || code == 405)
-                        {
-                            Interlocked.Increment(ref rateLimited);
-                            consecutiveLimits++;
-                            if (consecutiveLimits >= 2) break;
-                            await Task.Delay(1500, ct);
-                            continue;
-                        }
                         if (!resp.IsSuccessStatusCode)
                         {
-                            Interlocked.Increment(ref rateLimited);
-                            break;
+                            errors++;
+                            if (errors >= 3) break;
+                            await Task.Delay(800, ct);
+                            continue;
                         }
-                        consecutiveLimits = 0;
+                        errors = 0;
                         Interlocked.Add(ref totalUp, payload.Length);
                     }
                     catch (OperationCanceledException) { throw; }
                     catch
                     {
-                        Interlocked.Increment(ref rateLimited);
-                        break;
+                        errors++;
+                        if (errors >= 3) break;
+                        await Task.Delay(600, ct);
                     }
                 }
             });
@@ -352,19 +369,10 @@ public partial class MainWindow : FluentWindow
             try { await upUiTimer; } catch { }
 
             double finalUp = (totalUp * 8.0) / (Math.Max(0.3, upSw.Elapsed.TotalSeconds) * 1_000_000.0);
-            TxtUpload.Text = totalUp > 0 ? $"{finalUp:F1} Мбит/с" : "лимит 429";
+            TxtUpload.Text = totalUp > 0 ? $"{finalUp:F1} Мбит/с" : "отказ сервера";
             SpeedProgress.Value = 100;
-
-            if (totalUp == 0 && rateLimited > 0)
-            {
-                TxtSpeedPhase.Text = "Завершено (Upload ограничен сервером)";
-                AppendLog($"[SPEED] Ping={TxtSpeedPing.Text}, Down={finalDown:F1} Мбит/с, Up=лимит");
-            }
-            else
-            {
-                TxtSpeedPhase.Text = "Замер завершён";
-                AppendLog($"[SPEED] Ping={TxtSpeedPing.Text}, Down={finalDown:F1} Мбит/с, Up={finalUp:F1} Мбит/с");
-            }
+            TxtSpeedPhase.Text = "Замер завершён";
+            AppendLog($"[SPEED] Ping={TxtSpeedPing.Text}, Down={finalDown:F1} Мбит/с, Up={(totalUp > 0 ? $"{finalUp:F1} Мбит/с" : "отказ")}");
         }
         catch (OperationCanceledException)
         {
