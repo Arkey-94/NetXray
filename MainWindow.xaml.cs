@@ -25,8 +25,10 @@ public partial class MainWindow : FluentWindow
 
     private static readonly string[] AutoDownloadCandidates =
     [
+        "https://speedtest.selectel.ru/100MB",
         "https://mirror.yandex.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso",
         "https://mirror.selectel.ru/ubuntu-releases/noble/ubuntu-24.04-desktop-amd64.iso",
+        "https://ru.repo.mysql.com/mysql-apt-config_0.8.32-1_all.deb",
         "https://ash-speed.hetzner.com/100MB.bin",
         "https://fsn1-speed.hetzner.com/100MB.bin",
         "https://hel1-speed.hetzner.com/100MB.bin"
@@ -34,6 +36,7 @@ public partial class MainWindow : FluentWindow
 
     private static readonly string[] AutoUploadCandidates =
     [
+        "https://speedtest.selectel.ru/",
         "https://speed.cloudflare.com/__up",
         "https://eu.httpbin.org/post",
         "https://httpbin.org/post"
@@ -315,7 +318,7 @@ public partial class MainWindow : FluentWindow
             try
             {
                 using var ctsProbe = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                ctsProbe.CancelAfter(TimeSpan.FromSeconds(2));
+                ctsProbe.CancelAfter(TimeSpan.FromSeconds(4));
 
                 var sw = Stopwatch.StartNew();
                 long bytes = 0;
@@ -323,11 +326,12 @@ public partial class MainWindow : FluentWindow
                 try
                 {
                     using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                    req.Headers.Range = new RangeHeaderValue(0, 16 * 1024 * 1024);
                     using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ctsProbe.Token);
                     if (!resp.IsSuccessStatusCode)
                         continue;
                     await using var stream = await resp.Content.ReadAsStreamAsync(ctsProbe.Token);
-                    while (sw.ElapsedMilliseconds < 1500)
+                    while (sw.ElapsedMilliseconds < 2000)
                     {
                         int read = await stream.ReadAsync(buf.AsMemory(0, buf.Length), ctsProbe.Token);
                         if (read <= 0) break;
@@ -350,7 +354,10 @@ public partial class MainWindow : FluentWindow
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch { }
+            catch (Exception ex)
+            {
+                AppendLog($"[PROBE SKIP] {url}: {ex.GetBaseException().Message}");
+            }
         }
 
         if (bestUrl is not null)
@@ -418,8 +425,8 @@ public partial class MainWindow : FluentWindow
             {
                 TxtDownload.Text = "нет доступа";
                 TxtUpload.Text = "нет узла";
-                TxtSpeedPhase.Text = "Не удалось подобрать источник Download";
-                AppendLog("[SPEED ERR] Автоподбор не нашёл доступный источник Download.");
+                TxtSpeedPhase.Text = "Не удалось подобрать источник Download (проверь лог / свой URL)";
+                AppendLog("[SPEED ERR] Автоподбор не нашёл доступный источник Download. Укажи свой URL в Настройках.");
                 return;
             }
 
