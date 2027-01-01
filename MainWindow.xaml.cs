@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -69,6 +70,87 @@ public partial class MainWindow : FluentWindow
     {
         PageDiag.Visibility = Visibility.Collapsed;
         PageSettings.Visibility = Visibility.Visible;
+    }
+
+    private async void OpenRouter_Click(object sender, RoutedEventArgs e)
+    {
+        BtnRouter.IsEnabled = false;
+        TxtStatus.Text = "Поиск web-интерфейса роутера...";
+        try
+        {
+            string? url = await ResolveRouterUrlAsync();
+            if (url is not null)
+            {
+                OpenInBrowser(url);
+                AppendLog($"[ROUTER] Открыт интерфейс: {url}");
+                TxtStatus.Text = $"Открыт {url}";
+            }
+            else
+            {
+                AppendLog("[ROUTER] Web-интерфейс роутера не найден (проверь шлюз или доступ в админку)");
+                TxtStatus.Text = "Роутер не найден";
+            }
+        }
+        finally
+        {
+            BtnRouter.IsEnabled = true;
+        }
+    }
+
+    private static async Task<string?> ResolveRouterUrlAsync(CancellationToken ct = default)
+    {
+        var candidates = new List<string>();
+
+        foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (ni.OperationalStatus != OperationalStatus.Up) continue;
+            if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
+
+            var gw = ni.GetIPProperties().GatewayAddresses
+                .Select(g => g.Address)
+                .FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork);
+
+            if (gw is not null && !candidates.Contains(gw.ToString()))
+                candidates.Add(gw.ToString());
+        }
+
+        foreach (var fallback in new[] { "192.168.1.1", "192.168.0.1", "192.168.88.1", "10.0.0.1" })
+            if (!candidates.Contains(fallback))
+                candidates.Add(fallback);
+
+        using var handler = new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            ServerCertificateCustomValidationCallback = (_, _, _, _) => true
+        };
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(600) };
+
+        foreach (var ip in candidates)
+        {
+            foreach (var scheme in new[] { "http", "https" })
+            {
+                var url = $"{scheme}://{ip}/";
+                try
+                {
+                    using var req = new HttpRequestMessage(HttpMethod.Head, url);
+                    using var resp = await client.SendAsync(req, ct);
+                    if ((int)resp.StatusCode is >= 200 and < 500)
+                        return url;
+                }
+                catch { }
+            }
+        }
+
+        return null;
+    }
+
+    private static void OpenInBrowser(string url)
+    {
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = url,
+            UseShellExecute = true
+        });
     }
 
     private void CmbPreset_SelectionChanged(object sender, SelectionChangedEventArgs e)
