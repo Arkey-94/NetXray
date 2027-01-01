@@ -19,6 +19,7 @@ public partial class MainWindow : FluentWindow
     private readonly List<double> _pingHistory = new();
     private CancellationTokenSource? _pingCts;
     private CancellationTokenSource? _speedCts;
+    private int _pingIntervalMs = 1000;
     private static readonly HttpClient _http = CreateHttpClient();
 
     private static readonly string[] AutoDownloadCandidates =
@@ -40,6 +41,7 @@ public partial class MainWindow : FluentWindow
     public MainWindow()
     {
         InitializeComponent();
+        AppendLog("Добро пожаловать. NetXray готов к работе");
     }
 
     private static HttpClient CreateHttpClient()
@@ -99,11 +101,13 @@ public partial class MainWindow : FluentWindow
         string host = string.IsNullOrWhiteSpace(TxtHost.Text) ? "yandex.ru" : TxtHost.Text.Trim();
         int count = int.TryParse(TxtCount.Text, out int c) ? Math.Clamp(c, 1, 5000) : 100;
         int intervalMs = int.TryParse(TxtInterval.Text, out int ms) ? Math.Clamp(ms, 100, 60000) : 1000;
+        _pingIntervalMs = intervalMs;
 
         BtnPingStart.IsEnabled = false;
         BtnPingStop.IsEnabled = true;
         _pingHistory.Clear();
         PingLine.Points = new PointCollection();
+        TxtPingEmpty.Visibility = Visibility.Collapsed;
         PingProgress.Maximum = count;
         PingProgress.Value = 0;
         TxtStatus.Text = $"Пингуем {host} ({count} пак., {intervalMs} мс)...";
@@ -151,7 +155,7 @@ public partial class MainWindow : FluentWindow
                 TxtJitter.Text = $"{jitter:F1} мс";
                 TxtLoss.Text = $"{lossPct:F1}% ({sent}/{count})";
                 PingProgress.Value = sent;
-                RedrawPingGraph();
+                RedrawPingGraph(count);
 
                 if (i < count - 1)
                 {
@@ -174,16 +178,38 @@ public partial class MainWindow : FluentWindow
         }
     }
 
-    private void RedrawPingGraph()
+    private void RedrawPingGraph(int plannedCount = 0)
     {
-        if (_pingHistory.Count < 2) return;
-        double maxVal = Math.Max(5, _pingHistory.Max() * 1.15);
+        if (_pingHistory.Count == 0)
+        {
+            TxtScaleMax.Text = "— мс";
+            TxtScaleMid.Text = "— мс";
+            TxtTimeMid.Text = "—";
+            TxtTimeEnd.Text = "—";
+            TxtPingEmpty.Visibility = Visibility.Visible;
+            return;
+        }
+
+        TxtPingEmpty.Visibility = Visibility.Collapsed;
+        double maxVal = Math.Max(10.0, _pingHistory.Max() * 1.2);
+        TxtScaleMax.Text = $"{maxVal:F0} мс";
+        TxtScaleMid.Text = $"{maxVal * 0.5:F0} мс";
+
+        int totalSlots = Math.Max(plannedCount, _pingHistory.Count);
+        double totalSec = (totalSlots * _pingIntervalMs) / 1000.0;
+        double elapsedSec = (_pingHistory.Count * _pingIntervalMs) / 1000.0;
+        TxtTimeStart.Text = "0s";
+        TxtTimeMid.Text = $"{totalSec * 0.5:F0}s";
+        TxtTimeEnd.Text = totalSlots > _pingHistory.Count ? $"{elapsedSec:F0}s / {totalSec:F0}s" : $"{totalSec:F0}s";
+
         var pts = new PointCollection();
+        int denom = Math.Max(1, _pingHistory.Count - 1);
         for (int i = 0; i < _pingHistory.Count; i++)
         {
-            double x = i * (800.0 / Math.Max(1, _pingHistory.Count - 1));
-            double y = 132 - (_pingHistory[i] / maxVal) * 120;
-            pts.Add(new Point(x, Math.Clamp(y, 6, 134)));
+            double x = _pingHistory.Count == 1 ? 400.0 : i * (800.0 / denom);
+            double normalized = Math.Clamp(_pingHistory[i] / maxVal, 0.0, 1.0);
+            double y = 120.0 - normalized * 100.0;
+            pts.Add(new Point(x, y));
         }
         PingLine.Points = pts;
     }
