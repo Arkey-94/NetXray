@@ -209,10 +209,7 @@ public partial class MainWindow : FluentWindow
                     using var req = new HttpRequestMessage(HttpMethod.Get, url);
                     using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ctsProbe.Token);
                     if (!resp.IsSuccessStatusCode)
-                    {
-                        AppendLog($"[PROBE] {url}: HTTP {(int)resp.StatusCode}");
                         continue;
-                    }
                     await using var stream = await resp.Content.ReadAsStreamAsync(ctsProbe.Token);
                     while (sw.ElapsedMilliseconds < 1500)
                     {
@@ -229,7 +226,6 @@ public partial class MainWindow : FluentWindow
                 sw.Stop();
                 double sec = Math.Max(0.2, sw.Elapsed.TotalSeconds);
                 double mbps = (bytes * 8.0) / (sec * 1_000_000.0);
-                AppendLog($"[PROBE] {url}: ~{mbps:F1} Мбит/с");
 
                 if (bytes > 0 && mbps > bestMbps)
                 {
@@ -238,10 +234,7 @@ public partial class MainWindow : FluentWindow
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch (Exception ex)
-            {
-                AppendLog($"[PROBE] {url}: {ex.Message}");
-            }
+            catch { }
         }
 
         if (bestUrl is not null)
@@ -381,13 +374,9 @@ public partial class MainWindow : FluentWindow
                         AppendLog($"[UPLOAD] Выбран узел: {candidateUp}");
                         break;
                     }
-                    AppendLog($"[UPLOAD] {candidateUp}: HTTP {(int)probeResp.StatusCode}");
                 }
                 catch (OperationCanceledException) { throw; }
-                catch (Exception ex)
-                {
-                    AppendLog($"[UPLOAD] {candidateUp}: {ex.Message}");
-                }
+                catch { }
             }
 
             if (activeUp is null)
