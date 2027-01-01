@@ -7,9 +7,9 @@
                  MinWidth="640" MinHeight="560"
                  SizeToContent="Height"
                  WindowStartupLocation="CenterScreen"
-                 WindowBackdropType="Mica"
+                 WindowBackdropType="Acrylic"
                  ExtendsContentIntoTitleBar="True"
-                 KeyDown="Window_KeyDown">
+                 PreviewKeyDown="Window_PreviewKeyDown">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -85,10 +85,10 @@
                 <!-- Блок Ping -->
                 <Border x:Name="CardPing" Grid.Row="0" CornerRadius="10" Padding="14" Margin="0,0,0,12" Background="#24FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
                     <StackPanel>
-                        <DockPanel Margin="0,0,0,8">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
+                        <DockPanel Margin="0,0,0,8" LastChildFill="False">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left" Margin="0,0,24,0">
                                 <TextBlock Text="Долгосрочный Ping &amp; Jitter" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                <TextBlock x:Name="TxtPingTargetBadge" Text="• yandex.ru" Margin="10,0,0,0" FontSize="12" Opacity="0.65" VerticalAlignment="Center" />
+                                <TextBlock x:Name="TxtPingTargetBadge" Text="• yandex.ru" Margin="10,0,0,0" FontSize="12" Opacity="0.65" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="220" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                                 <ui:Button x:Name="BtnPingStart" Content="Старт пинга" Click="Ping_Click" Appearance="Primary" Margin="0,0,8,0" />
@@ -171,10 +171,10 @@
                 <!-- Блок Speed -->
                 <Border x:Name="CardSpeed" Grid.Row="1" CornerRadius="10" Padding="14" Margin="0,0,0,12" Background="#24FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
                     <StackPanel>
-                        <DockPanel Margin="0,0,0,8">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
+                        <DockPanel Margin="0,0,0,8" LastChildFill="False">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left" Margin="0,0,24,0">
                                 <TextBlock Text="Замер скорости" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                <TextBlock x:Name="TxtSpeedSourceBadge" Text="• CentOS 9 Yandex" Margin="10,0,0,0" FontSize="12" Opacity="0.65" VerticalAlignment="Center" />
+                                <TextBlock x:Name="TxtSpeedSourceBadge" Text="• CentOS 9 Yandex" Margin="10,0,0,0" FontSize="12" Opacity="0.65" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="220" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                                 <ui:Button x:Name="BtnSpeedStart" Content="Начать замер" Click="Speed_Click" Appearance="Primary" Margin="0,0,8,0" />
@@ -297,7 +297,7 @@
                     <Border CornerRadius="10" Padding="14" Margin="0,0,0,12" Background="#24FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
                         <StackPanel>
                             <TextBlock Text="Персонализация и внешний вид" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10" />
-                            <UniformGrid Columns="4" Margin="0,0,0,10">
+                            <UniformGrid Columns="3" Margin="0,0,0,10">
                                 <StackPanel Margin="0,0,6,0">
                                     <TextBlock Text="Тема" Margin="0,0,0,4" />
                                     <ComboBox x:Name="CmbTheme" SelectionChanged="CmbTheme_SelectionChanged">
@@ -315,14 +315,6 @@
                                         <ComboBoxItem Content="Янтарный" />
                                     </ComboBox>
                                 </StackPanel>
-                                <StackPanel Margin="3,0,3,0">
-                                    <TextBlock Text="Материал окна" Margin="0,0,0,4" />
-                                    <ComboBox x:Name="CmbBackdrop" SelectionChanged="CmbBackdrop_SelectionChanged">
-                                        <ComboBoxItem Content="Mica" IsSelected="True" />
-                                        <ComboBoxItem Content="Acrylic" />
-                                        <ComboBoxItem Content="Плотный фон" />
-                                    </ComboBox>
-                                </StackPanel>
                                 <StackPanel Margin="6,0,0,0">
                                     <TextBlock Text="Единицы скорости" Margin="0,0,0,4" />
                                     <ComboBox x:Name="CmbSpeedUnit" SelectionChanged="CmbSpeedUnit_SelectionChanged">
@@ -333,7 +325,7 @@
                                 </StackPanel>
                             </UniformGrid>
 
-                            <UniformGrid Columns="3" Margin="0,0,0,10">
+                            <UniformGrid Columns="3">
                                 <StackPanel Margin="0,0,6,0">
                                     <TextBlock Text="Фон карточек" Margin="0,0,0,4" />
                                     <ComboBox x:Name="CmbCardStyle" SelectionChanged="CmbCardStyle_SelectionChanged">
@@ -359,8 +351,6 @@
                                     </ComboBox>
                                 </StackPanel>
                             </UniformGrid>
-
-                            <TextBlock Text="Mica/Acrylic зависят от Windows и RDP; при ограничениях система уходит в сплошной фон." FontSize="11" Opacity="0.6" />
                         </StackPanel>
                     </Border>
 
