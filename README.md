@@ -29,7 +29,7 @@
 
 - Windows 10 / 11 (x64).
 - Установленный **.NET 8 Desktop Runtime** (если скачан релиз `framework-dependent`).
-- Запустить `NetXray.exe` — установка не требуется.
+- Запустить `NetXray-Windows v0.6.3-beta.exe` — установка не требуется.
 
 Примечание
 
