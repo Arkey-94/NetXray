@@ -253,7 +253,7 @@ public partial class MainWindow : FluentWindow
             double finalDown = (totalDown * 8.0) / (Math.Max(0.2, downSw.Elapsed.TotalSeconds) * 1_000_000.0);
             TxtDownload.Text = $"{finalDown:F1} Мбит/с";
 
-            // 3. Исходящая (4 параллельных потока, ~8 секунд, устойчиво к 429)
+            // 3. Исходящая (2 потока, ~8 секунд, устойчиво к 429/403)
             TxtSpeedPhase.Text = "Шаг 3/3: замер исходящей скорости (Upload)...";
             var upDuration = TimeSpan.FromSeconds(8);
             var upSw = Stopwatch.StartNew();
@@ -276,9 +276,10 @@ public partial class MainWindow : FluentWindow
                 }
             }, ct);
 
-            byte[] payload = new byte[1024 * 1024];
-            var upTasks = Enumerable.Range(0, 4).Select(async _ =>
+            byte[] payload = new byte[512 * 1024];
+            var upTasks = Enumerable.Range(0, 2).Select(async _ =>
             {
+                int consecutiveLimits = 0;
                 while (upSw.Elapsed < upDuration && !ct.IsCancellationRequested)
                 {
                     using var content = new ByteArrayContent(payload);
@@ -286,53 +287,10 @@ public partial class MainWindow : FluentWindow
                     if ((int)resp.StatusCode == 429 || (int)resp.StatusCode == 403)
                     {
                         Interlocked.Increment(ref rateLimited);
-                        await Task.Delay(400, ct);
+                        consecutiveLimits++;
+                        if (consecutiveLimits >= 3) break;
+                        await Task.Delay(800, ct);
                         continue;
                     }
-                    resp.EnsureSuccessStatusCode();
-                    Interlocked.Add(ref totalUp, payload.Length);
-                }
-            });
-
-            await Task.WhenAll(upTasks);
-            upSw.Stop();
-            try { await upUiTimer; } catch { }
-
-            double finalUp = (totalUp * 8.0) / (Math.Max(0.2, upSw.Elapsed.TotalSeconds) * 1_000_000.0);
-            TxtUpload.Text = totalUp > 0 ? $"{finalUp:F1} Мбит/с" : "лимит 429";
-            SpeedProgress.Value = 100;
-
-            if (totalUp == 0 && rateLimited > 0)
-            {
-                TxtSpeedPhase.Text = "Upload заблокирован лимитом сервера (429)";
-                AppendLog($"[SPEED] Ping={TxtSpeedPing.Text}, Down={finalDown:F1} Мбит/с, Up=429 (смени URL Upload в настройках)");
-            }
-            else
-            {
-                TxtSpeedPhase.Text = "Замер завершён";
-                AppendLog($"[SPEED] Ping={TxtSpeedPing.Text}, Down={finalDown:F1} Мбит/с, Up={finalUp:F1} Мбит/с");
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            TxtSpeedPhase.Text = "Остановлено";
-            AppendLog("[SPEED] Замер остановлен");
-        }
-        catch (Exception ex)
-        {
-            TxtSpeedPhase.Text = "Ошибка замера";
-            AppendLog($"[SPEED ERR] {ex.Message}");
-        }
-        finally
-        {
-            BtnSpeedStart.IsEnabled = true;
-            BtnSpeedStop.IsEnabled = false;
-            TxtStatus.Text = "Готово";
-        }
-    }
-
-    private void AppendLog(string line)
-    {
-        TxtLog.Text = $"[{DateTime.Now:HH:mm:ss}] {line}\n" + TxtLog.Text;
-    }
-}
+                    consecutiveLimits = 0;
+                    
