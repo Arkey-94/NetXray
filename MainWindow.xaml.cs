@@ -45,7 +45,6 @@ public partial class MainWindow : FluentWindow
         public int SpeedSec { get; set; } = 15;
         public int ThemeIndex { get; set; } = 0;
         public int AccentIndex { get; set; } = 0;
-        public int BackdropIndex { get; set; } = 0;
         public int SpeedUnitIndex { get; set; } = 0;
         public int CardStyleIndex { get; set; } = 0;
         public int BorderStyleIndex { get; set; } = 1;
@@ -152,7 +151,6 @@ public partial class MainWindow : FluentWindow
             TxtSpeedSec.Text = Math.Clamp(cfg.SpeedSec, 5, 60).ToString();
             CmbTheme.SelectedIndex = Math.Clamp(cfg.ThemeIndex, 0, CmbTheme.Items.Count - 1);
             CmbAccent.SelectedIndex = Math.Clamp(cfg.AccentIndex, 0, CmbAccent.Items.Count - 1);
-            CmbBackdrop.SelectedIndex = Math.Clamp(cfg.BackdropIndex, 0, CmbBackdrop.Items.Count - 1);
             CmbSpeedUnit.SelectedIndex = Math.Clamp(cfg.SpeedUnitIndex, 0, CmbSpeedUnit.Items.Count - 1);
             CmbCardStyle.SelectedIndex = Math.Clamp(cfg.CardStyleIndex, 0, CmbCardStyle.Items.Count - 1);
             CmbBorderStyle.SelectedIndex = Math.Clamp(cfg.BorderStyleIndex, 0, CmbBorderStyle.Items.Count - 1);
@@ -194,7 +192,6 @@ public partial class MainWindow : FluentWindow
             SpeedSec = _appliedSpeedSec,
             ThemeIndex = Math.Max(0, CmbTheme.SelectedIndex),
             AccentIndex = Math.Max(0, CmbAccent.SelectedIndex),
-            BackdropIndex = Math.Max(0, CmbBackdrop.SelectedIndex),
             SpeedUnitIndex = Math.Max(0, CmbSpeedUnit.SelectedIndex),
             CardStyleIndex = Math.Max(0, CmbCardStyle.SelectedIndex),
             BorderStyleIndex = Math.Max(0, CmbBorderStyle.SelectedIndex),
@@ -227,9 +224,11 @@ public partial class MainWindow : FluentWindow
         return client;
     }
 
-    private void Window_KeyDown(object sender, KeyEventArgs e)
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.S && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && PageSettings.Visibility == Visibility.Visible)
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+        if (key == Key.S && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control && PageSettings.Visibility == Visibility.Visible)
         {
             SaveSettings_Click(sender, e);
             e.Handled = true;
@@ -239,19 +238,19 @@ public partial class MainWindow : FluentWindow
         if (Keyboard.FocusedElement is TextBoxBase)
             return;
 
-        if (MatchesHotkey(e.Key, CmbHotkeyStop.SelectedIndex, Key.Escape, Key.F7))
+        if (MatchesHotkey(key, CmbHotkeyStop.SelectedIndex, Key.Escape, Key.F7))
         {
             _autoCts?.Cancel();
             _pingCts?.Cancel();
             _speedCts?.Cancel();
             e.Handled = true;
         }
-        else if (MatchesHotkey(e.Key, CmbHotkeyPing.SelectedIndex, Key.Space, Key.F5))
+        else if (MatchesHotkey(key, CmbHotkeyPing.SelectedIndex, Key.Space, Key.F5))
         {
             if (!_isPingRunning) Ping_Click(sender, e);
             e.Handled = true;
         }
-        else if (MatchesHotkey(e.Key, CmbHotkeySpeed.SelectedIndex, Key.Return, Key.F6))
+        else if (MatchesHotkey(key, CmbHotkeySpeed.SelectedIndex, Key.Return, Key.F6))
         {
             if (!_isSpeedRunning) Speed_Click(sender, e);
             e.Handled = true;
@@ -270,6 +269,7 @@ public partial class MainWindow : FluentWindow
         BtnDiag.Appearance = activeTab == "diag" ? ControlAppearance.Primary : ControlAppearance.Secondary;
         BtnSettings.Appearance = activeTab == "settings" ? ControlAppearance.Primary : ControlAppearance.Secondary;
         BtnLogs.Appearance = activeTab == "logs" ? ControlAppearance.Primary : ControlAppearance.Secondary;
+        ApplyAccentToButtons();
     }
 
     private void ShowDiag_Click(object sender, RoutedEventArgs e)
@@ -343,7 +343,6 @@ public partial class MainWindow : FluentWindow
         TxtSpeedSec.Text = "15";
         CmbTheme.SelectedIndex = 0;
         CmbAccent.SelectedIndex = 0;
-        CmbBackdrop.SelectedIndex = 0;
         CmbSpeedUnit.SelectedIndex = 0;
         CmbCardStyle.SelectedIndex = 0;
         CmbBorderStyle.SelectedIndex = 1;
@@ -401,6 +400,37 @@ public partial class MainWindow : FluentWindow
             AppendFullLog("INFO", $"Применено: host={_appliedHost}, packets={_appliedCount}, lossStop={_appliedLossStreakStop}");
     }
 
+    private void ApplyAccentToButtons()
+    {
+        var accentBrush = new SolidColorBrush(_currentAccent);
+        var hoverBrush = new SolidColorBrush(Color.FromArgb(0xEE, _currentAccent.R, _currentAccent.G, _currentAccent.B));
+
+        ApplicationAccentColorManager.Apply(_currentAccent, ApplicationThemeManager.GetAppTheme());
+        Application.Current.Resources["SystemAccentColorPrimaryBrush"] = accentBrush;
+        Application.Current.Resources["SystemAccentColorBrush"] = accentBrush;
+        Application.Current.Resources["AccentButtonBackground"] = accentBrush;
+        Application.Current.Resources["AccentButtonMouseOverBackground"] = hoverBrush;
+
+        foreach (var btn in new[] { BtnAutoStart, BtnPingStart, BtnSpeedStart })
+        {
+            if (btn.Appearance == ControlAppearance.Primary)
+            {
+                btn.Background = accentBrush;
+                btn.BorderBrush = accentBrush;
+            }
+        }
+
+        BtnDiag.Background = BtnDiag.Appearance == ControlAppearance.Primary ? accentBrush : Brushes.Transparent;
+        BtnSettings.Background = BtnSettings.Appearance == ControlAppearance.Primary ? accentBrush : Brushes.Transparent;
+        BtnLogs.Background = BtnLogs.Appearance == ControlAppearance.Primary ? accentBrush : Brushes.Transparent;
+
+        PingLine.Stroke = accentBrush;
+        PingLastDot.Fill = accentBrush;
+        PingProgress.Foreground = accentBrush;
+        SpeedProgress.Foreground = accentBrush;
+        PingArea.Fill = new SolidColorBrush(Color.FromArgb(0x44, _currentAccent.R, _currentAccent.G, _currentAccent.B));
+    }
+
     private void ApplyVisualStyles()
     {
         switch (CmbTheme.SelectedIndex)
@@ -418,24 +448,8 @@ public partial class MainWindow : FluentWindow
             _ => Color.FromRgb(0x3B, 0x82, 0xF6)
         };
 
-        ApplicationAccentColorManager.Apply(_currentAccent, ApplicationThemeManager.GetAppTheme());
-        var accentBrush = new SolidColorBrush(_currentAccent);
-        Application.Current.Resources["SystemAccentColorPrimaryBrush"] = accentBrush;
-        Application.Current.Resources["SystemAccentColorBrush"] = accentBrush;
-        PingLine.Stroke = accentBrush;
-        PingLastDot.Fill = accentBrush;
-        PingProgress.Foreground = accentBrush;
-        SpeedProgress.Foreground = accentBrush;
-
-        WindowBackdropType = CmbBackdrop.SelectedIndex switch
-        {
-            1 => WindowBackdropType.Acrylic,
-            2 => WindowBackdropType.None,
-            _ => WindowBackdropType.Mica
-        };
-        Background = CmbBackdrop.SelectedIndex == 2
-            ? new SolidColorBrush(Color.FromRgb(0x18, 0x1A, 0x1F))
-            : Brushes.Transparent;
+        WindowBackdropType = WindowBackdropType.Acrylic;
+        ApplyAccentToButtons();
 
         Brush cardBg = CmbCardStyle.SelectedIndex switch
         {
@@ -560,7 +574,6 @@ public partial class MainWindow : FluentWindow
 
     private void CmbTheme_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (IsLoaded) { ApplyVisualStyles(); if (!_isLoadingSettings) ResetSaveButtonState(); } }
     private void CmbAccent_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (IsLoaded) { ApplyVisualStyles(); if (!_isLoadingSettings) ResetSaveButtonState(); } }
-    private void CmbBackdrop_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (IsLoaded) { ApplyVisualStyles(); if (!_isLoadingSettings) ResetSaveButtonState(); } }
     private void CmbCardStyle_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (IsLoaded) { ApplyVisualStyles(); if (!_isLoadingSettings) ResetSaveButtonState(); } }
     private void CmbBorderStyle_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (IsLoaded) { ApplyVisualStyles(); if (!_isLoadingSettings) ResetSaveButtonState(); } }
     private void CmbGraphStyle_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (IsLoaded) { RedrawPingGraph(_appliedCount); if (!_isLoadingSettings) ResetSaveButtonState(); } }
@@ -621,21 +634,13 @@ public partial class MainWindow : FluentWindow
 
             string verdict;
             if (noLoss && goodPing && goodSpeed)
-            {
                 verdict = $"Сеть в порядке (пинг {pingResult.Value.AvgRtt:F1} мс, потери 0, загрузка {speedResult.Value.DownloadMbps:F1} Мбит/с)";
-            }
             else if (!noLoss && !goodSpeed)
-            {
                 verdict = $"Потери: {pingResult.Value.Lost}, загрузка: {speedResult.Value.DownloadMbps:F1} Мбит/с. ВНИМАНИЕ! Есть потеря пакетов. Низкая скорость";
-            }
             else if (!noLoss)
-            {
                 verdict = $"Потери: {pingResult.Value.Lost}. ВНИМАНИЕ! Есть потеря пакетов.";
-            }
             else
-            {
                 verdict = $"Загрузка: {speedResult.Value.DownloadMbps:F1} Мбит/с. ВНИМАНИЕ! Низкая скорость.";
-            }
 
             AppendSummary(verdict);
             AppendFullLog("INFO", verdict);
