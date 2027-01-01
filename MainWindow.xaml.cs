@@ -368,4 +368,116 @@ public partial class MainWindow : FluentWindow
 
             TxtSpeedPhase.Text = $"Шаг 3/3: подбор узла и замер исходящей ({durationSec} сек)...";
             string? activeUp = null;
-            foreach (var candidateUp in
+            foreach (var candidateUp in AutoUploadCandidates)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    using var probeContent = new ByteArrayContent(new byte[65536]);
+                    using var probeResp = await _http.PostAsync(candidateUp, probeContent, ct);
+                    if (probeResp.IsSuccessStatusCode)
+                    {
+                        activeUp = candidateUp;
+                        AppendLog($"[UPLOAD] Выбран узел: {candidateUp}");
+                        break;
+                    }
+                    AppendLog($"[UPLOAD] {candidateUp}: HTTP {(int)probeResp.StatusCode}");
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    AppendLog($"[UPLOAD] {candidateUp}: {ex.Message}");
+                }
+            }
+
+            if (activeUp is null)
+            {
+                TxtUpload.Text = "лимит / нет узла";
+                SpeedProgress.Value = 100;
+                TxtSpeedPhase.Text = "Готово (публичные узлы Upload ограничили/отклонили запросы)";
+                AppendLog($"[SPEED] Ping={TxtSpeedPing.Text}, Down={finalDown:F1} Мбит/с, Up=лимит/нет узла");
+                return;
+            }
+
+            var upDuration = TimeSpan.FromSeconds(durationSec);
+            var upSw = Stopwatch.StartNew();
+            long totalUp = 0;
+
+            var upUiTimer = Task.Run(async () =>
+            {
+                while (!ct.IsCancellationRequested && upSw.Elapsed < upDuration)
+                {
+                    double sec = Math.Max(0.3, upSw.Elapsed.TotalSeconds);
+                    double mbps = (Interlocked.Read(ref totalUp) * 8.0) / (sec * 1_000_000.0);
+                    double pct = 65.0 + Math.Min(1.0, sec / upDuration.TotalSeconds) * 35.0;
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        TxtUpload.Text = totalUp > 0 ? $"{mbps:F1} Мбит/с" : "— Мбит/с";
+                        SpeedProgress.Value = pct;
+                    });
+                    await Task.Delay(200, ct);
+                }
+            }, ct);
+
+            byte[] payload = new byte[1024 * 1024];
+            var upTasks = Enumerable.Range(0, 6).Select(async _ =>
+            {
+                int errors = 0;
+                while (upSw.Elapsed < upDuration && !ct.IsCancellationRequested)
+                {
+                    try
+                    {
+                        using var content = new ByteArrayContent(payload);
+                        using var resp = await _http.PostAsync(activeUp, content, ct);
+                        if (!resp.IsSuccessStatusCode)
+                        {
+                            errors++;
+                            if (errors >= 3) break;
+                            await Task.Delay(400, ct);
+                            continue;
+                        }
+                        errors = 0;
+                        Interlocked.Add(ref totalUp, payload.Length);
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch
+                    {
+                        errors++;
+                        if (errors >= 3) break;
+                    }
+                }
+            });
+
+            await Task.WhenAll(upTasks);
+            upSw.Stop();
+            try { await upUiTimer; } catch { }
+
+            double finalUp = (totalUp * 8.0) / (Math.Max(0.3, upSw.Elapsed.TotalSeconds) * 1_000_000.0);
+            TxtUpload.Text = totalUp > 0 ? $"{finalUp:F1} Мбит/с" : "лимит / отказ";
+            SpeedProgress.Value = 100;
+            TxtSpeedPhase.Text = "Замер завершён";
+            AppendLog($"[SPEED] Ping={TxtSpeedPing.Text}, Down={finalDown:F1} Мбит/с, Up={(totalUp > 0 ? $"{finalUp:F1} Мбит/с" : "лимит/отказ")}");
+        }
+        catch (OperationCanceledException)
+        {
+            TxtSpeedPhase.Text = "Остановлено";
+            AppendLog("[SPEED] Замер остановлен");
+        }
+        catch (Exception ex)
+        {
+            TxtSpeedPhase.Text = "Ошибка замера";
+            AppendLog($"[SPEED ERR] {ex.Message}");
+        }
+        finally
+        {
+            BtnSpeedStart.IsEnabled = true;
+            BtnSpeedStop.IsEnabled = false;
+            TxtStatus.Text = "Готово";
+        }
+    }
+
+    private void AppendLog(string line)
+    {
+        TxtLog.Text = $"[{DateTime.Now:HH:mm:ss}] {line}\n" + TxtLog.Text;
+    }
+}
