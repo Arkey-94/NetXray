@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
 
+    <ApplicationIcon>assets\netxray.ico</ApplicationIcon>
+
     <AssemblyTitle>NetXray — Сетевой рентген</AssemblyTitle>
     <Product>NetXray</Product>
     <Company>Arkey</Company>
