@@ -99,7 +99,7 @@ public partial class MainWindow : FluentWindow
 
     private static async Task<string?> ResolveRouterUrlAsync(CancellationToken ct = default)
     {
-        var candidates = new List<string>();
+        var ipCandidates = new List<string>();
 
         foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
         {
@@ -110,13 +110,21 @@ public partial class MainWindow : FluentWindow
                 .Select(g => g.Address)
                 .FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork);
 
-            if (gw is not null && !candidates.Contains(gw.ToString()))
-                candidates.Add(gw.ToString());
+            if (gw is not null && !ipCandidates.Contains(gw.ToString()))
+                ipCandidates.Add(gw.ToString());
         }
 
-        foreach (var fallback in new[] { "192.168.1.1", "192.168.0.1", "192.168.88.1", "10.0.0.1" })
-            if (!candidates.Contains(fallback))
-                candidates.Add(fallback);
+        foreach (var fallback in new[] { "192.168.1.1", "192.168.0.1", "192.168.3.1", "192.168.88.1", "10.0.0.1" })
+            if (!ipCandidates.Contains(fallback))
+                ipCandidates.Add(fallback);
+
+        string[] domainCandidates =
+        [
+            "tplinkwifi.com",
+            "mwlogin.net",
+            "mykeenetic.com",
+            "miwifi.com"
+        ];
 
         using var handler = new HttpClientHandler
         {
@@ -125,11 +133,11 @@ public partial class MainWindow : FluentWindow
         };
         using var client = new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(600) };
 
-        foreach (var ip in candidates)
+        foreach (var host in ipCandidates.Concat(domainCandidates))
         {
             foreach (var scheme in new[] { "http", "https" })
             {
-                var url = $"{scheme}://{ip}/";
+                var url = $"{scheme}://{host}/";
                 try
                 {
                     using var req = new HttpRequestMessage(HttpMethod.Head, url);
