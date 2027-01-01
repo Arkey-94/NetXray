@@ -42,7 +42,8 @@
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <ui:Button x:Name="BtnDiag" Content="Рентген" Click="ShowDiag_Click" Margin="0,0,8,0" Appearance="Primary" />
                     <ui:Button x:Name="BtnRouter" Content="Открыть роутер" Click="OpenRouter_Click" Margin="0,0,8,0" Appearance="Primary" />
-                    <ui:Button x:Name="BtnSettings" Content="Настройки" Click="ShowSettings_Click" Appearance="Secondary" />
+                    <ui:Button x:Name="BtnSettings" Content="Настройки" Click="ShowSettings_Click" Margin="0,0,8,0" Appearance="Secondary" />
+                    <ui:Button x:Name="BtnLogs" Content="Логи" Click="ShowLogs_Click" Appearance="Secondary" />
                 </StackPanel>
                 <TextBlock x:Name="TxtStatus" Grid.Column="2" VerticalAlignment="Center" Margin="24,0,4,0" Opacity="0.75" Text="Готов к работе" />
             </Grid>
@@ -159,7 +160,7 @@
                 </Border>
 
                 <Border CornerRadius="10" Padding="14" Background="#22FFFFFF">
-                    <TextBox x:Name="TxtLog" IsReadOnly="True" TextWrapping="Wrap" Height="96" Background="Transparent" BorderThickness="0" />
+                    <TextBox x:Name="TxtSummaryLog" IsReadOnly="True" TextWrapping="Wrap" Height="88" Background="Transparent" BorderThickness="0" />
                 </Border>
             </StackPanel>
 
@@ -202,6 +203,16 @@
                     <TextBlock x:Name="TxtSettingsHint" Text="" VerticalAlignment="Center" Margin="12,0,0,0" Opacity="0.75" />
                 </StackPanel>
             </StackPanel>
+
+            <Border x:Name="PageLogs" Grid.Row="1" CornerRadius="10" Padding="14" Background="#22FFFFFF" Visibility="Collapsed">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,10">
+                        <TextBlock Text="Подробные логи" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" DockPanel.Dock="Left" />
+                        <ui:Button Content="Очистить" Click="ClearLogs_Click" Appearance="Secondary" DockPanel.Dock="Right" />
+                    </DockPanel>
+                    <TextBox x:Name="TxtFullLog" IsReadOnly="True" TextWrapping="Wrap" MinHeight="380" Background="Transparent" BorderThickness="0" />
+                </StackPanel>
+            </Border>
         </Grid>
 
         <TextBlock Grid.Row="2"
