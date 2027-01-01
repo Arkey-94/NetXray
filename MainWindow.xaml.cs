@@ -182,7 +182,6 @@ public partial class MainWindow : FluentWindow
 
         try
         {
-            // 1. Пинг до цели
             TxtSpeedPhase.Text = "Шаг 1/3: замер пинга...";
             var pings = new List<double>();
             using (var p = new Ping())
@@ -206,7 +205,6 @@ public partial class MainWindow : FluentWindow
             double sPing = pings.Count > 0 ? pings.Average() : 0;
             TxtSpeedPing.Text = pings.Count > 0 ? $"{sPing:F1} мс" : "—";
 
-            // 2. Входящая (6 параллельных потоков, ~8 секунд)
             TxtSpeedPhase.Text = "Шаг 2/3: замер входящей скорости (6 потоков)...";
             var downDuration = TimeSpan.FromSeconds(8);
             var downSw = Stopwatch.StartNew();
@@ -253,7 +251,6 @@ public partial class MainWindow : FluentWindow
             double finalDown = (totalDown * 8.0) / (Math.Max(0.2, downSw.Elapsed.TotalSeconds) * 1_000_000.0);
             TxtDownload.Text = $"{finalDown:F1} Мбит/с";
 
-            // 3. Исходящая (2 потока, ~8 секунд, устойчиво к 429/403)
             TxtSpeedPhase.Text = "Шаг 3/3: замер исходящей скорости (Upload)...";
             var upDuration = TimeSpan.FromSeconds(8);
             var upSw = Stopwatch.StartNew();
@@ -293,4 +290,50 @@ public partial class MainWindow : FluentWindow
                         continue;
                     }
                     consecutiveLimits = 0;
-                    
+                    if (!resp.IsSuccessStatusCode) break;
+                    Interlocked.Add(ref totalUp, payload.Length);
+                }
+            });
+
+            await Task.WhenAll(upTasks);
+            upSw.Stop();
+            try { await upUiTimer; } catch { }
+
+            double finalUp = (totalUp * 8.0) / (Math.Max(0.2, upSw.Elapsed.TotalSeconds) * 1_000_000.0);
+            TxtUpload.Text = totalUp > 0 ? $"{finalUp:F1} Мбит/с" : "лимит 429";
+            SpeedProgress.Value = 100;
+
+            if (totalUp == 0 && rateLimited > 0)
+            {
+                TxtSpeedPhase.Text = "Upload заблокирован лимитом сервера (429/403)";
+                AppendLog($"[SPEED] Ping={TxtSpeedPing.Text}, Down={finalDown:F1} Мбит/с, Up=лимит (смени URL Upload в настройках)");
+            }
+            else
+            {
+                TxtSpeedPhase.Text = "Замер завершён";
+                AppendLog($"[SPEED] Ping={TxtSpeedPing.Text}, Down={finalDown:F1} Мбит/с, Up={finalUp:F1} Мбит/с");
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            TxtSpeedPhase.Text = "Остановлено";
+            AppendLog("[SPEED] Замер остановлен");
+        }
+        catch (Exception ex)
+        {
+            TxtSpeedPhase.Text = "Ошибка замера";
+            AppendLog($"[SPEED ERR] {ex.Message}");
+        }
+        finally
+        {
+            BtnSpeedStart.IsEnabled = true;
+            BtnSpeedStop.IsEnabled = false;
+            TxtStatus.Text = "Готово";
+        }
+    }
+
+    private void AppendLog(string line)
+    {
+        TxtLog.Text = $"[{DateTime.Now:HH:mm:ss}] {line}\n" + TxtLog.Text;
+    }
+}
