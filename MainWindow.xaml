@@ -13,11 +13,21 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <ui:TitleBar Grid.Row="0" Title="NetXray — Сетевой рентген" />
+        <Grid Grid.Row="0">
+            <ui:TitleBar Title="NetXray — Сетевой рентген" />
+            <TextBlock Text="Built by Arkey"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Center"
+                       Margin="0,0,148,0"
+                       FontSize="12"
+                       Opacity="0.6"
+                       IsHitTestVisible="False" />
+        </Grid>
 
-        <Grid Grid.Row="1" Margin="16,8,16,16">
+        <Grid Grid.Row="1" Margin="16,8,16,8">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -35,7 +45,7 @@
                 <Border CornerRadius="10" Padding="14" Margin="0,0,0,12" Background="#22FFFFFF">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,8">
-                            <TextBlock Text="Долгосрочный Ping &amp; Jitter" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" DockPanel.Dock="Left" />
+                            <TextBlock Text="Долгосрочный Ping &amp; Jitter" Margin="0,0,24,0" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" DockPanel.Dock="Left" />
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                                 <ui:Button x:Name="BtnPingStart" Content="Старт пинга" Click="Ping_Click" Appearance="Primary" Margin="0,0,8,0" />
                                 <ui:Button x:Name="BtnPingStop" Content="Стоп" Click="PingStop_Click" IsEnabled="False" />
@@ -79,7 +89,7 @@
                 <Border CornerRadius="10" Padding="14" Margin="0,0,0,12" Background="#22FFFFFF">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,8">
-                            <TextBlock Text="Замер скорости (автоподбор)" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" DockPanel.Dock="Left" />
+                            <TextBlock Text="Замер скорости" Margin="0,0,24,0" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" DockPanel.Dock="Left" />
                             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                                 <ui:Button x:Name="BtnSpeedStart" Content="Начать замер" Click="Speed_Click" Appearance="Primary" Margin="0,0,8,0" />
                                 <ui:Button x:Name="BtnSpeedStop" Content="Стоп" Click="SpeedStop_Click" IsEnabled="False" />
@@ -148,5 +158,12 @@
                 </ComboBox>
             </StackPanel>
         </Grid>
+
+        <TextBlock Grid.Row="2"
+                   Text="v0.6.0-beta"
+                   HorizontalAlignment="Right"
+                   Margin="0,0,18,10"
+                   FontSize="12"
+                   Opacity="0.55" />
     </Grid>
 </ui:FluentWindow>
