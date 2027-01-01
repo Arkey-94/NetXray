@@ -31,10 +31,7 @@
                 <TextBlock x:Name="TxtStatus" DockPanel.Dock="Right" VerticalAlignment="Center" Opacity="0.75" Text="Готов к работе" />
             </DockPanel>
 
-            <!-- Страница 1: Рентген -->
             <StackPanel x:Name="PageDiag" Grid.Row="1">
-
-                <!-- БЛОК 1: Долгосрочный Ping & Jitter -->
                 <Border CornerRadius="10" Padding="14" Margin="0,0,0,12" Background="#22FFFFFF">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,8">
@@ -79,7 +76,6 @@
                     </StackPanel>
                 </Border>
 
-                <!-- БЛОК 2: Замер скорости -->
                 <Border CornerRadius="10" Padding="14" Margin="0,0,0,12" Background="#22FFFFFF">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,8">
@@ -116,13 +112,11 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Лог -->
                 <Border CornerRadius="10" Padding="14" Background="#22FFFFFF">
                     <TextBox x:Name="TxtLog" IsReadOnly="True" TextWrapping="Wrap" Height="96" Background="Transparent" BorderThickness="0" />
                 </Border>
             </StackPanel>
 
-            <!-- Страница 2: Настройки -->
             <StackPanel x:Name="PageSettings" Grid.Row="1" MaxWidth="680" HorizontalAlignment="Left" Visibility="Collapsed">
                 <TextBlock Text="Цель для пинга (хост или IP)" Margin="0,0,0,4" />
                 <ui:TextBox x:Name="TxtHost" Text="yandex.ru" Margin="0,0,0,10" />
@@ -135,7 +129,7 @@
 
                 <TextBlock Text="Пресет серверов скорости" Margin="0,0,0,4" />
                 <ComboBox x:Name="CmbPreset" SelectionChanged="CmbPreset_SelectionChanged" Width="340" HorizontalAlignment="Left" Margin="0,0,0,10">
-                    <ComboBoxItem Content="RU / Selectel (1GB mirror, без Upload)" IsSelected="True" />
+                    <ComboBoxItem Content="RU / Selectel (Ubuntu ISO, без Upload)" IsSelected="True" />
                     <ComboBoxItem Content="RU / Yandex Mirror (Ubuntu ISO)" />
                     <ComboBoxItem Content="EU / Hetzner Ashburn (100MB)" />
                     <ComboBoxItem Content="Свой URL (вручную ниже)" />
