@@ -11,10 +11,10 @@
     <Company>Arkey</Company>
     <Copyright>© 2026–2027 Arkey</Copyright>
 
-    <AssemblyVersion>0.7.0.0</AssemblyVersion>
-    <FileVersion>0.7.0.0</FileVersion>
-    <Version>0.7.0</Version>
-    <InformationalVersion>0.7.0</InformationalVersion>
+    <AssemblyVersion>0.7.2.0</AssemblyVersion>
+    <FileVersion>0.7.2.0</FileVersion>
+    <Version>0.7.2-beta</Version>
+    <InformationalVersion>0.7.2-beta</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
