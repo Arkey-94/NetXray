@@ -4,21 +4,12 @@
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  Title="NetXray — Сетевой рентген"
                  Width="1060"
-                 MinWidth="600" MinHeight="540"
+                 MinWidth="640" MinHeight="560"
                  SizeToContent="Height"
                  WindowStartupLocation="CenterScreen"
                  WindowBackdropType="Mica"
-                 ExtendsContentIntoTitleBar="True">
-    <ui:FluentWindow.Resources>
-        <SolidColorBrush x:Key="CardBackgroundBrush" Color="#24FFFFFF" />
-        <SolidColorBrush x:Key="SubCardBackgroundBrush" Color="#18FFFFFF" />
-        <SolidColorBrush x:Key="AccentBrush" Color="#3B82F6" />
-        <LinearGradientBrush x:Key="PingAreaFillBrush" StartPoint="0,0" EndPoint="0,1">
-            <GradientStop Color="#553B82F6" Offset="0" />
-            <GradientStop Color="#063B82F6" Offset="1" />
-        </LinearGradientBrush>
-    </ui:FluentWindow.Resources>
-
+                 ExtendsContentIntoTitleBar="True"
+                 KeyDown="Window_KeyDown">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -43,7 +34,7 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- Навигация, быстрое действие и бейдж статуса -->
+            <!-- Шапка: СТАРТ, экраны, роутер, Topmost, статус -->
             <Grid Grid.Row="0" Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -52,6 +43,8 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ui:Button x:Name="BtnAutoStart" Content="СТАРТ" Click="AutoSequence_Click" Appearance="Primary" Margin="0,0,8,0" FontWeight="SemiBold" />
+
                     <Border CornerRadius="8" Padding="3" Background="#1AFFFFFF">
                         <StackPanel Orientation="Horizontal">
                             <ui:Button x:Name="BtnDiag" Content="Рентген" Click="ShowDiag_Click" Margin="0,0,4,0" Appearance="Primary" />
@@ -60,9 +53,10 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Width="1" Height="22" Margin="12,0" Background="#33FFFFFF" VerticalAlignment="Center" />
+                    <Border Width="1" Height="22" Margin="10,0" Background="#33FFFFFF" VerticalAlignment="Center" />
 
-                    <ui:Button x:Name="BtnRouter" Content="Открыть роутер" Click="OpenRouter_Click" Appearance="Primary" />
+                    <ui:Button x:Name="BtnRouter" Content="Открыть роутер" Click="OpenRouter_Click" Appearance="Secondary" Margin="0,0,8,0" />
+                    <ToggleButton x:Name="TogTopmost" Content="Поверх всех" Click="TogTopmost_Click" Padding="10,6" VerticalAlignment="Center" />
                 </StackPanel>
 
                 <Border Grid.Column="2"
@@ -84,11 +78,12 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" MinHeight="152" />
-                    <RowDefinition Height="10" />
+                    <RowDefinition Height="168" MinHeight="168" />
+                    <RowDefinition Height="12" />
                 </Grid.RowDefinitions>
 
-                <Border Grid.Row="0" CornerRadius="10" Padding="14" Margin="0,0,0,12" Background="{StaticResource CardBackgroundBrush}">
+                <!-- Блок Ping -->
+                <Border x:Name="CardPing" Grid.Row="0" CornerRadius="10" Padding="14" Margin="0,0,0,12" Background="#24FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,8">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
@@ -102,19 +97,19 @@
                         </DockPanel>
 
                         <UniformGrid Columns="3" Margin="0,0,0,8">
-                            <Border CornerRadius="8" Padding="10" Margin="0,0,6,0" Background="{StaticResource SubCardBackgroundBrush}">
+                            <Border x:Name="SubCardPing" CornerRadius="8" Padding="10" Margin="0,0,6,0" Background="#18FFFFFF" BorderThickness="1" BorderBrush="Transparent">
                                 <StackPanel>
                                     <TextBlock Text="Пинг (ср. / макс.)" Opacity="0.7" FontSize="12" />
                                     <TextBlock x:Name="TxtPing" Text="— / — мс" FontSize="20" FontWeight="SemiBold" Margin="0,2,0,0" />
                                 </StackPanel>
                             </Border>
-                            <Border CornerRadius="8" Padding="10" Margin="3,0,3,0" Background="{StaticResource SubCardBackgroundBrush}">
+                            <Border x:Name="SubCardJitter" CornerRadius="8" Padding="10" Margin="3,0,3,0" Background="#18FFFFFF" BorderThickness="1" BorderBrush="Transparent">
                                 <StackPanel>
                                     <TextBlock Text="Jitter" Opacity="0.7" FontSize="12" />
                                     <TextBlock x:Name="TxtJitter" Text="— мс" FontSize="20" FontWeight="SemiBold" Margin="0,2,0,0" />
                                 </StackPanel>
                             </Border>
-                            <Border CornerRadius="8" Padding="10" Margin="6,0,0,0" Background="{StaticResource SubCardBackgroundBrush}">
+                            <Border x:Name="SubCardLoss" CornerRadius="8" Padding="10" Margin="6,0,0,0" Background="#18FFFFFF" BorderThickness="1" BorderBrush="Transparent">
                                 <StackPanel>
                                     <TextBlock Text="Потери / Прогресс" Opacity="0.7" FontSize="12" />
                                     <TextBlock x:Name="TxtLoss" Text="0% (0/100)" FontSize="20" FontWeight="SemiBold" Margin="0,2,0,0" />
@@ -141,9 +136,9 @@
                                             <Line X1="0" Y1="20" X2="800" Y2="20" Stroke="#22FFFFFF" StrokeDashArray="4 4" />
                                             <Line X1="0" Y1="70" X2="800" Y2="70" Stroke="#22FFFFFF" StrokeDashArray="4 4" />
                                             <Line X1="0" Y1="120" X2="800" Y2="120" Stroke="#33FFFFFF" />
-                                            <Polygon x:Name="PingArea" Fill="{StaticResource PingAreaFillBrush}" />
-                                            <Polyline x:Name="PingLine" Stroke="{StaticResource AccentBrush}" StrokeThickness="2.5" Fill="Transparent" />
-                                            <Ellipse x:Name="PingLastDot" Width="8" Height="8" Fill="{StaticResource AccentBrush}" Stroke="#FFFFFF" StrokeThickness="1.5" Visibility="Collapsed" />
+                                            <Polygon x:Name="PingArea" Fill="#443B82F6" />
+                                            <Polyline x:Name="PingLine" Stroke="#3B82F6" StrokeThickness="2.5" Fill="Transparent" />
+                                            <Ellipse x:Name="PingLastDot" Width="8" Height="8" Fill="#3B82F6" Stroke="#FFFFFF" StrokeThickness="1.5" Visibility="Collapsed" />
                                             <TextBlock x:Name="TxtPingEmpty"
                                                        Canvas.Left="275" Canvas.Top="60"
                                                        Text="Ожидание замера RTT"
@@ -153,7 +148,7 @@
                                     </Viewbox>
 
                                     <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8,6,0,0" CornerRadius="5" Padding="7,3" Background="#88000000">
-                                        <TextBlock x:Name="TxtGraphOverlay" Text="Последний: — мс • Потери: 0%" FontSize="11" Opacity="0.85" />
+                                        <TextBlock x:Name="TxtGraphOverlay" Text="Последний: — мс • Потери: 0%" FontSize="11" Opacity="0.9" />
                                     </Border>
                                 </Grid>
                             </Border>
@@ -173,7 +168,8 @@
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Row="1" CornerRadius="10" Padding="14" Margin="0,0,0,12" Background="{StaticResource CardBackgroundBrush}">
+                <!-- Блок Speed -->
+                <Border x:Name="CardSpeed" Grid.Row="1" CornerRadius="10" Padding="14" Margin="0,0,0,12" Background="#24FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,8">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
@@ -187,22 +183,24 @@
                         </DockPanel>
 
                         <UniformGrid Columns="3" Margin="0,0,0,8">
-                            <Border CornerRadius="8" Padding="12" Margin="0,0,6,0" Background="{StaticResource SubCardBackgroundBrush}">
+                            <Border CornerRadius="8" Padding="12" Margin="0,0,6,0" Background="#18FFFFFF" BorderThickness="1" BorderBrush="Transparent">
                                 <StackPanel>
                                     <TextBlock Text="Пинг (Speedtest)" Opacity="0.7" FontSize="12" />
                                     <TextBlock x:Name="TxtSpeedPing" Text="— мс" FontSize="22" FontWeight="SemiBold" Margin="0,2,0,0" />
                                 </StackPanel>
                             </Border>
-                            <Border CornerRadius="8" Padding="12" Margin="3,0,3,0" Background="{StaticResource SubCardBackgroundBrush}">
+                            <Border CornerRadius="8" Padding="12" Margin="3,0,3,0" Background="#18FFFFFF" BorderThickness="1" BorderBrush="Transparent">
                                 <StackPanel>
                                     <TextBlock Text="Входящая (Download)" Opacity="0.7" FontSize="12" />
                                     <TextBlock x:Name="TxtDownload" Text="— Мбит/с" FontSize="22" FontWeight="SemiBold" Foreground="#22C55E" Margin="0,2,0,0" />
+                                    <TextBlock x:Name="TxtDownloadSub" Text="" FontSize="11" Opacity="0.65" />
                                 </StackPanel>
                             </Border>
-                            <Border CornerRadius="8" Padding="12" Margin="6,0,0,0" Background="{StaticResource SubCardBackgroundBrush}">
+                            <Border CornerRadius="8" Padding="12" Margin="6,0,0,0" Background="#18FFFFFF" BorderThickness="1" BorderBrush="Transparent">
                                 <StackPanel>
                                     <TextBlock Text="Исходящая (Upload)" Opacity="0.7" FontSize="12" />
                                     <TextBlock x:Name="TxtUpload" Text="— Мбит/с" FontSize="22" FontWeight="SemiBold" Foreground="#A855F7" Margin="0,2,0,0" />
+                                    <TextBlock x:Name="TxtUploadSub" Text="" FontSize="11" Opacity="0.65" />
                                 </StackPanel>
                             </Border>
                         </UniformGrid>
@@ -212,7 +210,8 @@
                     </StackPanel>
                 </Border>
 
-                <Border x:Name="LogCard" Grid.Row="2" CornerRadius="10" Padding="14" Background="{StaticResource CardBackgroundBrush}">
+                <!-- Сводка (фиксированная высота на 6 строк, без расползания по горизонтали) -->
+                <Border x:Name="LogCard" Grid.Row="2" CornerRadius="10" Padding="14" Background="#24FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -225,50 +224,54 @@
                         <TextBox x:Name="TxtSummaryLog"
                                  Grid.Row="1"
                                  IsReadOnly="True"
-                                 TextWrapping="Wrap"
+                                 TextWrapping="NoWrap"
+                                 HorizontalScrollBarVisibility="Auto"
                                  VerticalScrollBarVisibility="Auto"
-                                 MinHeight="132"
                                  Background="Transparent"
                                  BorderThickness="0" />
                     </Grid>
                 </Border>
 
                 <GridSplitter Grid.Row="3"
-                              Height="10"
+                              Height="12"
                               HorizontalAlignment="Stretch"
                               VerticalAlignment="Center"
-                              Background="Transparent"
+                              Background="#33FFFFFF"
                               Cursor="SizeNS"
                               DragDelta="LogSplitter_DragDelta" />
             </Grid>
 
             <!-- Экран 2: Настройки (блоками на одной странице) -->
-            <ScrollViewer x:Name="PageSettings" Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="620" Visibility="Collapsed">
-                <StackPanel MaxWidth="820">
-                    <Border CornerRadius="10" Padding="14" Margin="0,0,0,12" Background="{StaticResource CardBackgroundBrush}">
+            <ScrollViewer x:Name="PageSettings" Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="660" Visibility="Collapsed">
+                <StackPanel MaxWidth="860">
+                    <Border CornerRadius="10" Padding="14" Margin="0,0,0,12" Background="#24FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
                         <StackPanel>
-                            <TextBlock Text="Пинг и диагностика" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10" />
+                            <TextBlock Text="Пинг и авто-стоп" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10" />
                             <TextBlock Text="Цель для пинга (хост или IP)" Margin="0,0,0,4" />
                             <ui:TextBox x:Name="TxtHost" Text="yandex.ru" TextChanged="SettingsField_Changed" Margin="0,0,0,10" />
 
-                            <UniformGrid Columns="2">
-                                <StackPanel Margin="0,0,8,0">
+                            <UniformGrid Columns="3">
+                                <StackPanel Margin="0,0,6,0">
                                     <TextBlock Text="Количество пакетов" Margin="0,0,0,4" />
                                     <ui:TextBox x:Name="TxtCount" Text="100" TextChanged="SettingsField_Changed" />
                                 </StackPanel>
-                                <StackPanel Margin="8,0,0,0">
-                                    <TextBlock Text="Интервал, мс (1000 = 1 сек)" Margin="0,0,0,4" />
+                                <StackPanel Margin="3,0,3,0">
+                                    <TextBlock Text="Интервал, мс" Margin="0,0,0,4" />
                                     <ui:TextBox x:Name="TxtInterval" Text="1000" TextChanged="SettingsField_Changed" />
+                                </StackPanel>
+                                <StackPanel Margin="6,0,0,0">
+                                    <TextBlock Text="Авто-стоп (потерь подряд)" Margin="0,0,0,4" />
+                                    <ui:TextBox x:Name="TxtLossStreakStop" Text="5" TextChanged="SettingsField_Changed" />
                                 </StackPanel>
                             </UniformGrid>
                         </StackPanel>
                     </Border>
 
-                    <Border CornerRadius="10" Padding="14" Margin="0,0,0,12" Background="{StaticResource CardBackgroundBrush}">
+                    <Border CornerRadius="10" Padding="14" Margin="0,0,0,12" Background="#24FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
                         <StackPanel>
                             <TextBlock Text="Скорость и зеркала" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10" />
-                            <UniformGrid Columns="2" Margin="0,0,0,10">
-                                <StackPanel Margin="0,0,8,0">
+                            <UniformGrid Columns="3" Margin="0,0,0,10">
+                                <StackPanel Margin="0,0,6,0" Grid.ColumnSpan="2">
                                     <TextBlock Text="Режим подбора Download" Margin="0,0,0,4" />
                                     <ComboBox x:Name="CmbPreset" SelectionChanged="CmbPreset_SelectionChanged">
                                         <ComboBoxItem Content="По-умолчанию (CentOS Stream 9 Yandex)" IsSelected="True" />
@@ -277,8 +280,8 @@
                                         <ComboBoxItem Content="Свой список URL (ниже)" />
                                     </ComboBox>
                                 </StackPanel>
-                                <StackPanel Margin="8,0,0,0">
-                                    <TextBlock Text="Длительность каждого теста, сек" Margin="0,0,0,4" />
+                                <StackPanel Margin="6,0,0,0">
+                                    <TextBlock Text="Длительность теста, сек" Margin="0,0,0,4" />
                                     <ui:TextBox x:Name="TxtSpeedSec" Text="15" TextChanged="SettingsField_Changed" />
                                 </StackPanel>
                             </UniformGrid>
@@ -291,11 +294,11 @@
                         </StackPanel>
                     </Border>
 
-                    <Border CornerRadius="10" Padding="14" Margin="0,0,0,12" Background="{StaticResource CardBackgroundBrush}">
+                    <Border CornerRadius="10" Padding="14" Margin="0,0,0,12" Background="#24FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
                         <StackPanel>
-                            <TextBlock Text="Интерфейс и внешний вид" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10" />
-                            <UniformGrid Columns="3" Margin="0,0,0,12">
-                                <StackPanel Margin="0,0,8,0">
+                            <TextBlock Text="Персонализация и внешний вид" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10" />
+                            <UniformGrid Columns="4" Margin="0,0,0,10">
+                                <StackPanel Margin="0,0,6,0">
                                     <TextBlock Text="Тема" Margin="0,0,0,4" />
                                     <ComboBox x:Name="CmbTheme" SelectionChanged="CmbTheme_SelectionChanged">
                                         <ComboBoxItem Content="Системная" IsSelected="True" />
@@ -303,22 +306,119 @@
                                         <ComboBoxItem Content="Светлая" />
                                     </ComboBox>
                                 </StackPanel>
-                                <StackPanel Margin="4,0,4,0">
-                                    <TextBlock Text="Акцентный цвет" Margin="0,0,0,4" />
+                                <StackPanel Margin="3,0,3,0">
+                                    <TextBlock Text="Акцент" Margin="0,0,0,4" />
                                     <ComboBox x:Name="CmbAccent" SelectionChanged="CmbAccent_SelectionChanged">
-                                        <ComboBoxItem Content="Синий (по умолчанию)" IsSelected="True" />
+                                        <ComboBoxItem Content="Синий" IsSelected="True" />
                                         <ComboBoxItem Content="Изумрудный" />
                                         <ComboBoxItem Content="Фиолетовый" />
                                         <ComboBoxItem Content="Янтарный" />
                                     </ComboBox>
                                 </StackPanel>
-                                <StackPanel Margin="8,0,0,0">
-                                    <TextBlock x:Name="TxtOpacityLabel" Text="Прозрачность окна: 100%" Margin="0,0,0,4" />
-                                    <Slider x:Name="SldOpacity" Minimum="0.70" Maximum="1.0" Value="1.0" TickFrequency="0.05" IsSnapToTickEnabled="True" ValueChanged="SldOpacity_ValueChanged" />
+                                <StackPanel Margin="3,0,3,0">
+                                    <TextBlock Text="Материал окна" Margin="0,0,0,4" />
+                                    <ComboBox x:Name="CmbBackdrop" SelectionChanged="CmbBackdrop_SelectionChanged">
+                                        <ComboBoxItem Content="Mica" IsSelected="True" />
+                                        <ComboBoxItem Content="Acrylic" />
+                                        <ComboBoxItem Content="Плотный фон" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Margin="6,0,0,0">
+                                    <TextBlock Text="Единицы скорости" Margin="0,0,0,4" />
+                                    <ComboBox x:Name="CmbSpeedUnit" SelectionChanged="CmbSpeedUnit_SelectionChanged">
+                                        <ComboBoxItem Content="Мбит/с" IsSelected="True" />
+                                        <ComboBoxItem Content="МБ/с" />
+                                        <ComboBoxItem Content="Оба (Мбит + МБ)" />
+                                    </ComboBox>
                                 </StackPanel>
                             </UniformGrid>
 
-                            <CheckBox x:Name="ChkAutoScrollLogs" Content="Автопрокрутка в логах при добавлении записей" IsChecked="True" Checked="SettingsToggle_Changed" Unchecked="SettingsToggle_Changed" />
+                            <UniformGrid Columns="3" Margin="0,0,0,10">
+                                <StackPanel Margin="0,0,6,0">
+                                    <TextBlock Text="Фон карточек" Margin="0,0,0,4" />
+                                    <ComboBox x:Name="CmbCardStyle" SelectionChanged="CmbCardStyle_SelectionChanged">
+                                        <ComboBoxItem Content="Плотный матовый" IsSelected="True" />
+                                        <ComboBoxItem Content="Лёгкий контрастный" />
+                                        <ComboBoxItem Content="Высокий контраст" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Margin="3,0,3,0">
+                                    <TextBlock Text="Рамки карточек" Margin="0,0,0,4" />
+                                    <ComboBox x:Name="CmbBorderStyle" SelectionChanged="CmbBorderStyle_SelectionChanged">
+                                        <ComboBoxItem Content="Без рамки" />
+                                        <ComboBoxItem Content="Тонкий контур" IsSelected="True" />
+                                        <ComboBoxItem Content="Подсветка активного" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Margin="6,0,0,0">
+                                    <TextBlock Text="Стиль графика Ping" Margin="0,0,0,4" />
+                                    <ComboBox x:Name="CmbGraphStyle" SelectionChanged="CmbGraphStyle_SelectionChanged">
+                                        <ComboBoxItem Content="Линия + заливка" IsSelected="True" />
+                                        <ComboBoxItem Content="Только линия" />
+                                        <ComboBoxItem Content="Ступеньки" />
+                                    </ComboBox>
+                                </StackPanel>
+                            </UniformGrid>
+
+                            <TextBlock Text="Mica/Acrylic зависят от Windows и RDP; при ограничениях система уходит в сплошной фон." FontSize="11" Opacity="0.6" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border CornerRadius="10" Padding="14" Margin="0,0,0,12" Background="#24FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="Сводка, логи и горячие клавиши" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10" />
+                            <UniformGrid Columns="3" Margin="0,0,0,10">
+                                <StackPanel Margin="0,0,6,0">
+                                    <TextBlock Text="Формат времени" Margin="0,0,0,4" />
+                                    <ComboBox x:Name="CmbTimeFormat" SelectionChanged="CmbTimeFormat_SelectionChanged">
+                                        <ComboBoxItem Content="HH:mm:ss" IsSelected="True" />
+                                        <ComboBoxItem Content="HH:mm:ss.fff" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Margin="3,0,3,0">
+                                    <TextBlock Text="Порядок строк" Margin="0,0,0,4" />
+                                    <ComboBox x:Name="CmbLogOrder" SelectionChanged="CmbLogOrder_SelectionChanged">
+                                        <ComboBoxItem Content="Новые сверху" IsSelected="True" />
+                                        <ComboBoxItem Content="Новые снизу" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Margin="6,0,0,0">
+                                    <TextBlock Text="Контекст в сводке" Margin="0,0,0,4" />
+                                    <ComboBox x:Name="CmbSummaryContext" SelectionChanged="CmbSummaryContext_SelectionChanged">
+                                        <ComboBoxItem Content="Сухой текст" IsSelected="True" />
+                                        <ComboBoxItem Content="С целью и источником" />
+                                    </ComboBox>
+                                </StackPanel>
+                            </UniformGrid>
+
+                            <UniformGrid Columns="3" Margin="0,0,0,10">
+                                <StackPanel Margin="0,0,6,0">
+                                    <TextBlock Text="Хоткей Ping" Margin="0,0,0,4" />
+                                    <ComboBox x:Name="CmbHotkeyPing" SelectionChanged="SettingsToggle_Changed">
+                                        <ComboBoxItem Content="Space" IsSelected="True" />
+                                        <ComboBoxItem Content="F5" />
+                                        <ComboBoxItem Content="Отключено" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Margin="3,0,3,0">
+                                    <TextBlock Text="Хоткей Speed" Margin="0,0,0,4" />
+                                    <ComboBox x:Name="CmbHotkeySpeed" SelectionChanged="SettingsToggle_Changed">
+                                        <ComboBoxItem Content="Enter" IsSelected="True" />
+                                        <ComboBoxItem Content="F6" />
+                                        <ComboBoxItem Content="Отключено" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Margin="6,0,0,0">
+                                    <TextBlock Text="Хоткей Стоп обоих" Margin="0,0,0,4" />
+                                    <ComboBox x:Name="CmbHotkeyStop" SelectionChanged="SettingsToggle_Changed">
+                                        <ComboBoxItem Content="Escape" IsSelected="True" />
+                                        <ComboBoxItem Content="F7" />
+                                        <ComboBoxItem Content="Отключено" />
+                                    </ComboBox>
+                                </StackPanel>
+                            </UniformGrid>
+
+                            <CheckBox x:Name="ChkAutoScrollLogs" Content="Автопрокрутка в логах при добавлении записей (Ctrl+S — сохранить в Настройках)" IsChecked="True" Checked="SettingsToggle_Changed" Unchecked="SettingsToggle_Changed" />
                         </StackPanel>
                     </Border>
 
@@ -334,7 +434,7 @@
             </ScrollViewer>
 
             <!-- Экран 3: Логи -->
-            <Border x:Name="PageLogs" Grid.Row="1" CornerRadius="10" Padding="14" Background="{StaticResource CardBackgroundBrush}" Visibility="Collapsed">
+            <Border x:Name="PageLogs" Grid.Row="1" CornerRadius="10" Padding="14" Background="#24FFFFFF" BorderBrush="#22FFFFFF" BorderThickness="1" Visibility="Collapsed">
                 <StackPanel>
                     <DockPanel Margin="0,0,0,10">
                         <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
@@ -352,7 +452,8 @@
                     </DockPanel>
                     <TextBox x:Name="TxtFullLog"
                              IsReadOnly="True"
-                             TextWrapping="Wrap"
+                             TextWrapping="NoWrap"
+                             HorizontalScrollBarVisibility="Auto"
                              VerticalScrollBarVisibility="Auto"
                              MinHeight="400"
                              Background="Transparent"
@@ -367,7 +468,7 @@
                        HorizontalAlignment="Left"
                        FontSize="12"
                        Opacity="0.55" />
-            <TextBlock Text="v0.7.0"
+            <TextBlock Text="v0.7.2-beta"
                        HorizontalAlignment="Right"
                        FontSize="12"
                        Opacity="0.55" />
