@@ -3,8 +3,8 @@
                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  Title="NetXray — Сетевой рентген"
-                 Width="1020" Height="680"
-                 MinWidth="460" MinHeight="420"
+                 Width="1040" Height="740"
+                 MinWidth="480" MinHeight="460"
                  WindowBackdropType="Mica"
                  ExtendsContentIntoTitleBar="True">
     <Grid>
@@ -29,62 +29,113 @@
                 <TextBlock x:Name="TxtStatus" DockPanel.Dock="Right" VerticalAlignment="Center" Opacity="0.75" Text="Готов к работе" />
             </DockPanel>
 
+            <!-- Страница 1: Рентген -->
             <ScrollViewer x:Name="PageDiag" Grid.Row="1" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
-                    <WrapPanel Margin="0,0,0,12">
-                        <ui:Button Content="Ping &amp; Jitter" Click="Ping_Click" Margin="0,0,8,8" Appearance="Primary" />
-                        <ui:Button Content="Замер скорости" Click="Speed_Click" Margin="0,0,8,8" />
-                        <ui:Button Content="Копировать отчёт" Click="CopyReport_Click" Margin="0,0,8,8" />
-                    </WrapPanel>
 
-                    <UniformGrid Columns="3" Margin="0,0,0,12">
-                        <Border CornerRadius="8" Padding="14" Margin="0,0,8,0" Background="#22FFFFFF">
-                            <StackPanel>
-                                <TextBlock Text="Пинг / Jitter" Opacity="0.7" FontSize="12" />
-                                <TextBlock x:Name="TxtPing" Text="— мс" FontSize="22" FontWeight="SemiBold" Margin="0,4,0,0" />
-                            </StackPanel>
-                        </Border>
-                        <Border CornerRadius="8" Padding="14" Margin="4,0,4,0" Background="#22FFFFFF">
-                            <StackPanel>
-                                <TextBlock Text="Потери пакетов" Opacity="0.7" FontSize="12" />
-                                <TextBlock x:Name="TxtLoss" Text="— %" FontSize="22" FontWeight="SemiBold" Margin="0,4,0,0" />
-                            </StackPanel>
-                        </Border>
-                        <Border CornerRadius="8" Padding="14" Margin="8,0,0,0" Background="#22FFFFFF">
-                            <StackPanel>
-                                <TextBlock Text="Скорость (Download)" Opacity="0.7" FontSize="12" />
-                                <TextBlock x:Name="TxtSpeed" Text="— Мбит/с" FontSize="22" FontWeight="SemiBold" Margin="0,4,0,0" />
-                            </StackPanel>
-                        </Border>
-                    </UniformGrid>
-
-                    <Border CornerRadius="8" Padding="14" Margin="0,0,0,12" Background="#22FFFFFF">
+                    <!-- БЛОК 1: Долгосрочный Ping & Jitter -->
+                    <Border CornerRadius="10" Padding="14" Margin="0,0,0,14" Background="#22FFFFFF">
                         <StackPanel>
-                            <TextBlock Text="График задержки (последние замеры)" Opacity="0.8" Margin="0,0,0,8" />
-                            <Viewbox Height="180" Stretch="Fill">
-                                <Canvas x:Name="PingCanvas" Width="800" Height="180">
-                                    <Polyline x:Name="PingLine" Stroke="#3B82F6" StrokeThickness="3" Fill="Transparent" />
+                            <DockPanel Margin="0,0,0,10">
+                                <TextBlock Text="Долгосрочный Ping &amp; Jitter" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" DockPanel.Dock="Left" />
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                    <ui:Button x:Name="BtnPingStart" Content="Старт пинга" Click="Ping_Click" Appearance="Primary" Margin="0,0,8,0" />
+                                    <ui:Button x:Name="BtnPingStop" Content="Стоп" Click="PingStop_Click" IsEnabled="False" />
+                                </StackPanel>
+                            </DockPanel>
+
+                            <UniformGrid Columns="3" Margin="0,0,0,10">
+                                <Border CornerRadius="8" Padding="10" Margin="0,0,6,0" Background="#18FFFFFF">
+                                    <StackPanel>
+                                        <TextBlock Text="Пинг (ср. / макс.)" Opacity="0.7" FontSize="12" />
+                                        <TextBlock x:Name="TxtPing" Text="— / — мс" FontSize="20" FontWeight="SemiBold" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border CornerRadius="8" Padding="10" Margin="3,0,3,0" Background="#18FFFFFF">
+                                    <StackPanel>
+                                        <TextBlock Text="Jitter" Opacity="0.7" FontSize="12" />
+                                        <TextBlock x:Name="TxtJitter" Text="— мс" FontSize="20" FontWeight="SemiBold" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border CornerRadius="8" Padding="10" Margin="6,0,0,0" Background="#18FFFFFF">
+                                    <StackPanel>
+                                        <TextBlock Text="Потери / Прогресс" Opacity="0.7" FontSize="12" />
+                                        <TextBlock x:Name="TxtLoss" Text="0% (0/100)" FontSize="20" FontWeight="SemiBold" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
+
+                            <ProgressBar x:Name="PingProgress" Height="6" Minimum="0" Maximum="100" Value="0" Margin="0,0,0,8" />
+
+                            <Viewbox Height="160" Stretch="Fill">
+                                <Canvas x:Name="PingCanvas" Width="800" Height="160" Background="#11000000">
+                                    <Line X1="0" Y1="40" X2="800" Y2="40" Stroke="#22FFFFFF" StrokeDashArray="4 4" />
+                                    <Line X1="0" Y1="80" X2="800" Y2="80" Stroke="#22FFFFFF" StrokeDashArray="4 4" />
+                                    <Line X1="0" Y1="120" X2="800" Y2="120" Stroke="#22FFFFFF" StrokeDashArray="4 4" />
+                                    <Polyline x:Name="PingLine" Stroke="#3B82F6" StrokeThickness="2.5" Fill="Transparent" />
                                 </Canvas>
                             </Viewbox>
                         </StackPanel>
                     </Border>
 
-                    <Border CornerRadius="8" Padding="14" Background="#22FFFFFF">
-                        <TextBox x:Name="TxtLog" IsReadOnly="True" TextWrapping="Wrap" MinHeight="120" Background="Transparent" BorderThickness="0" />
+                    <!-- БЛОК 2: Замер скорости (как Speedtest) -->
+                    <Border CornerRadius="10" Padding="14" Margin="0,0,0,14" Background="#22FFFFFF">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,10">
+                                <TextBlock Text="Замер скорости (Speedtest)" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" DockPanel.Dock="Left" />
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                    <ui:Button x:Name="BtnSpeedStart" Content="Начать замер" Click="Speed_Click" Appearance="Primary" Margin="0,0,8,0" />
+                                    <ui:Button x:Name="BtnSpeedStop" Content="Стоп" Click="SpeedStop_Click" IsEnabled="False" />
+                                </StackPanel>
+                            </DockPanel>
+
+                            <UniformGrid Columns="3" Margin="0,0,0,10">
+                                <Border CornerRadius="8" Padding="12" Margin="0,0,6,0" Background="#18FFFFFF">
+                                    <StackPanel>
+                                        <TextBlock Text="Пинг (Speedtest)" Opacity="0.7" FontSize="12" />
+                                        <TextBlock x:Name="TxtSpeedPing" Text="— мс" FontSize="22" FontWeight="SemiBold" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border CornerRadius="8" Padding="12" Margin="3,0,3,0" Background="#18FFFFFF">
+                                    <StackPanel>
+                                        <TextBlock Text="Входящая (Download)" Opacity="0.7" FontSize="12" />
+                                        <TextBlock x:Name="TxtDownload" Text="— Мбит/с" FontSize="22" FontWeight="SemiBold" Foreground="#22C55E" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border CornerRadius="8" Padding="12" Margin="6,0,0,0" Background="#18FFFFFF">
+                                    <StackPanel>
+                                        <TextBlock Text="Исходящая (Upload)" Opacity="0.7" FontSize="12" />
+                                        <TextBlock x:Name="TxtUpload" Text="— Мбит/с" FontSize="22" FontWeight="SemiBold" Foreground="#A855F7" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
+
+                            <TextBlock x:Name="TxtSpeedPhase" Text="Ожидание запуска" Opacity="0.75" FontSize="12" Margin="0,0,0,4" />
+                            <ProgressBar x:Name="SpeedProgress" Height="10" Minimum="0" Maximum="100" Value="0" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Лог -->
+                    <Border CornerRadius="10" Padding="14" Background="#22FFFFFF">
+                        <TextBox x:Name="TxtLog" IsReadOnly="True" TextWrapping="Wrap" MinHeight="110" Background="Transparent" BorderThickness="0" />
                     </Border>
                 </StackPanel>
             </ScrollViewer>
 
+            <!-- Страница 2: Настройки -->
             <ScrollViewer x:Name="PageSettings" Grid.Row="1" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
                 <StackPanel MaxWidth="620" HorizontalAlignment="Left">
                     <TextBlock Text="Цель для пинга (хост или IP)" Margin="0,0,0,4" />
                     <ui:TextBox x:Name="TxtHost" Text="1.1.1.1" Margin="0,0,0,12" />
 
-                    <TextBlock Text="Количество пакетов" Margin="0,0,0,4" />
-                    <ui:TextBox x:Name="TxtCount" Text="10" Margin="0,0,0,12" />
+                    <TextBlock Text="Количество пакетов (по умолчанию 100)" Margin="0,0,0,4" />
+                    <ui:TextBox x:Name="TxtCount" Text="100" Margin="0,0,0,12" />
 
-                    <TextBlock Text="URL файла для теста скорости" Margin="0,0,0,4" />
-                    <ui:TextBox x:Name="TxtSpeedUrl" Text="https://speed.cloudflare.com/__down?bytes=25000000" Margin="0,0,0,12" />
+                    <TextBlock Text="URL для теста входящей скорости (Download)" Margin="0,0,0,4" />
+                    <ui:TextBox x:Name="TxtDownUrl" Text="https://speed.cloudflare.com/__down?bytes=100000000" Margin="0,0,0,12" />
+
+                    <TextBlock Text="URL для теста исходящей скорости (Upload)" Margin="0,0,0,4" />
+                    <ui:TextBox x:Name="TxtUpUrl" Text="https://speed.cloudflare.com/__up" Margin="0,0,0,12" />
 
                     <TextBlock Text="Тема интерфейса" Margin="0,0,0,4" />
                     <ComboBox x:Name="CmbTheme" SelectionChanged="CmbTheme_SelectionChanged" Width="220" HorizontalAlignment="Left">
