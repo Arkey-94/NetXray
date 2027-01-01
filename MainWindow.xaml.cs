@@ -202,7 +202,6 @@ public partial class MainWindow : FluentWindow
 
         try
         {
-            // 1. Пинг до цели
             TxtSpeedPhase.Text = "Шаг 1/3: замер пинга...";
             var pings = new List<double>();
             using (var p = new Ping())
@@ -226,7 +225,6 @@ public partial class MainWindow : FluentWindow
             double sPing = pings.Count > 0 ? pings.Average() : 0;
             TxtSpeedPing.Text = pings.Count > 0 ? $"{sPing:F1} мс" : "—";
 
-            // 2. Входящая (12 потоков, 15 сек)
             TxtSpeedPhase.Text = "Шаг 2/3: замер входящей скорости (15 сек, 12 потоков)...";
             var downDuration = TimeSpan.FromSeconds(15);
             var downSw = Stopwatch.StartNew();
@@ -282,7 +280,6 @@ public partial class MainWindow : FluentWindow
             double finalDown = (totalDown * 8.0) / (Math.Max(0.3, downSw.Elapsed.TotalSeconds) * 1_000_000.0);
             TxtDownload.Text = $"{finalDown:F1} Мбит/с";
 
-            // 3. Исходящая (если URL задан)
             if (string.IsNullOrWhiteSpace(upUrl))
             {
                 TxtUpload.Text = "нет URL";
