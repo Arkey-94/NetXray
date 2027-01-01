@@ -10,6 +10,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 
@@ -20,11 +21,22 @@ public partial class MainWindow : FluentWindow
     private const string DefaultDownloadUrl =
         "https://mirror.yandex.ru/centos-stream/9-stream/BaseOS/x86_64/iso/CentOS-Stream-9-latest-x86_64-dvd1.iso";
 
+    private const string DefaultUploadUrl = "https://yandex.ru";
+
     private readonly List<double> _pingHistory = new();
     private CancellationTokenSource? _pingCts;
     private CancellationTokenSource? _speedCts;
     private int _pingIntervalMs = 1000;
     private static readonly HttpClient _http = CreateHttpClient();
+
+    private string _appliedHost = "yandex.ru";
+    private int _appliedCount = 100;
+    private int _appliedIntervalMs = 1000;
+    private int _appliedPresetIndex = 0;
+    private string[] _appliedCustomDownUrls = Array.Empty<string>();
+    private string[] _appliedCustomUpUrls = Array.Empty<string>();
+    private int _appliedSpeedSec = 15;
+    private readonly DispatcherTimer _saveResetTimer = new() { Interval = TimeSpan.FromSeconds(2.5) };
 
     private static readonly string[] AutoDownloadCandidates =
     [
@@ -40,6 +52,7 @@ public partial class MainWindow : FluentWindow
 
     private static readonly string[] AutoUploadCandidates =
     [
+        DefaultUploadUrl,
         "https://speed.cloudflare.com/__up",
         "https://eu.httpbin.org/post",
         "https://httpbin.org/post"
@@ -48,6 +61,13 @@ public partial class MainWindow : FluentWindow
     public MainWindow()
     {
         InitializeComponent();
+        _saveResetTimer.Tick += (_, _) =>
+        {
+            _saveResetTimer.Stop();
+            BtnSaveSettings.Content = "Сохранить";
+            TxtSettingsHint.Text = "";
+        };
+        ApplySettingsFromUi(logChanges: false);
         AppendLog("Добро пожаловать. NetXray готов к работе");
     }
 
@@ -76,6 +96,42 @@ public partial class MainWindow : FluentWindow
     {
         PageDiag.Visibility = Visibility.Collapsed;
         PageSettings.Visibility = Visibility.Visible;
+    }
+
+    private void SettingsField_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        ResetSaveButtonState();
+    }
+
+    private void ResetSaveButtonState()
+    {
+        _saveResetTimer.Stop();
+        BtnSaveSettings.Content = "Сохранить";
+        TxtSettingsHint.Text = "Есть несохранённые изменения";
+    }
+
+    private void SaveSettings_Click(object sender, RoutedEventArgs e)
+    {
+        ApplySettingsFromUi(logChanges: true);
+        BtnSaveSettings.Content = "Применено";
+        TxtSettingsHint.Text = "Настройки применены для текущих замеров";
+        _saveResetTimer.Stop();
+        _saveResetTimer.Start();
+    }
+
+    private void ApplySettingsFromUi(bool logChanges)
+    {
+        _appliedHost = string.IsNullOrWhiteSpace(TxtHost.Text) ? "yandex.ru" : TxtHost.Text.Trim();
+        _appliedCount = int.TryParse(TxtCount.Text, out int c) ? Math.Clamp(c, 1, 5000) : 100;
+        _appliedIntervalMs = int.TryParse(TxtInterval.Text, out int ms) ? Math.Clamp(ms, 100, 60000) : 1000;
+        _appliedPresetIndex = Math.Max(0, CmbPreset.SelectedIndex);
+        _appliedCustomDownUrls = ParseCsvUrls(TxtDownUrl.Text);
+        _appliedCustomUpUrls = ParseCsvUrls(TxtUpUrl.Text);
+        _appliedSpeedSec = int.TryParse(TxtSpeedSec.Text, out int s) ? Math.Clamp(s, 5, 60) : 15;
+
+        if (logChanges)
+            AppendLog($"[SETTINGS] Применено: host={_appliedHost}, packets={_appliedCount}, speedSec={_appliedSpeedSec}s, uploadDefault={DefaultUploadUrl}");
     }
 
     private async void OpenRouter_Click(object sender, RoutedEventArgs e)
@@ -172,6 +228,7 @@ public partial class MainWindow : FluentWindow
         if (!IsLoaded || TxtDownUrl is null) return;
         if (CmbPreset.SelectedIndex == 2)
             TxtDownUrl.Text = "";
+        ResetSaveButtonState();
     }
 
     private void CmbTheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -183,6 +240,7 @@ public partial class MainWindow : FluentWindow
             case 2: ApplicationThemeManager.Apply(ApplicationTheme.Light); break;
             default: ApplicationThemeManager.ApplySystemTheme(); break;
         }
+        ResetSaveButtonState();
     }
 
     private void PingStop_Click(object sender, RoutedEventArgs e) => _pingCts?.Cancel();
@@ -194,9 +252,9 @@ public partial class MainWindow : FluentWindow
         _pingCts = new CancellationTokenSource();
         var ct = _pingCts.Token;
 
-        string host = string.IsNullOrWhiteSpace(TxtHost.Text) ? "yandex.ru" : TxtHost.Text.Trim();
-        int count = int.TryParse(TxtCount.Text, out int c) ? Math.Clamp(c, 1, 5000) : 100;
-        int intervalMs = int.TryParse(TxtInterval.Text, out int ms) ? Math.Clamp(ms, 100, 60000) : 1000;
+        string host = _appliedHost;
+        int count = _appliedCount;
+        int intervalMs = _appliedIntervalMs;
         _pingIntervalMs = intervalMs;
 
         BtnPingStart.IsEnabled = false;
@@ -381,10 +439,10 @@ public partial class MainWindow : FluentWindow
         _speedCts = new CancellationTokenSource();
         var ct = _speedCts.Token;
 
-        var customDownUrls = ParseCsvUrls(TxtDownUrl.Text);
-        var customUpUrls = ParseCsvUrls(TxtUpUrl.Text);
+        var customDownUrls = _appliedCustomDownUrls;
+        var customUpUrls = _appliedCustomUpUrls;
 
-        string[] candidates = CmbPreset.SelectedIndex switch
+        string[] candidates = _appliedPresetIndex switch
         {
             0 => customDownUrls.Length > 0 ? customDownUrls.Concat([DefaultDownloadUrl]).Distinct().ToArray() : [DefaultDownloadUrl],
             2 => AutoDownloadCandidates,
@@ -392,10 +450,12 @@ public partial class MainWindow : FluentWindow
             _ => customDownUrls.Concat(AutoDownloadCandidates).Distinct().ToArray()
         };
 
-        string[] uploadCandidates = customUpUrls.Concat(AutoUploadCandidates).Distinct().ToArray();
+        string[] uploadCandidates = _appliedPresetIndex == 0 && customUpUrls.Length == 0
+            ? [DefaultUploadUrl]
+            : customUpUrls.Concat(AutoUploadCandidates).Distinct().ToArray();
 
-        string host = string.IsNullOrWhiteSpace(TxtHost.Text) ? "yandex.ru" : TxtHost.Text.Trim();
-        int durationSec = int.TryParse(TxtSpeedSec.Text, out int s) ? Math.Clamp(s, 5, 60) : 15;
+        string host = _appliedHost;
+        int durationSec = _appliedSpeedSec;
 
         BtnSpeedStart.IsEnabled = false;
         BtnSpeedStop.IsEnabled = true;
@@ -430,7 +490,7 @@ public partial class MainWindow : FluentWindow
             TxtSpeedPing.Text = pings.Count > 0 ? $"{pings.Average():F1} мс" : "—";
 
             string? activeUrl;
-            if (CmbPreset.SelectedIndex == 0 && customDownUrls.Length == 0)
+            if (_appliedPresetIndex == 0 && customDownUrls.Length == 0)
             {
                 activeUrl = DefaultDownloadUrl;
                 AppendLog($"[SPEED] Режим по-умолчанию Download: {activeUrl}");
