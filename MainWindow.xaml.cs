@@ -30,7 +30,7 @@ public partial class MainWindow : FluentWindow
         var handler = new HttpClientHandler
         {
             AutomaticDecompression = DecompressionMethods.None,
-            MaxConnectionsPerServer = 24
+            MaxConnectionsPerServer = 32
         };
         var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(45) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) NetXray/1.0");
@@ -48,6 +48,26 @@ public partial class MainWindow : FluentWindow
     {
         PageDiag.Visibility = Visibility.Collapsed;
         PageSettings.Visibility = Visibility.Visible;
+    }
+
+    private void CmbPreset_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || TxtDownUrl is null || TxtUpUrl is null) return;
+        switch (CmbPreset.SelectedIndex)
+        {
+            case 0:
+                TxtDownUrl.Text = "https://mirror.selectel.ru/ubuntu-releases/24.04/ubuntu-24.04.1-desktop-amd64.iso";
+                TxtUpUrl.Text = "";
+                break;
+            case 1:
+                TxtDownUrl.Text = "https://mirror.yandex.ru/ubuntu-releases/24.04/ubuntu-24.04.1-desktop-amd64.iso";
+                TxtUpUrl.Text = "";
+                break;
+            case 2:
+                TxtDownUrl.Text = "https://ash-speed.hetzner.com/100MB.bin";
+                TxtUpUrl.Text = "https://speed.cloudflare.com/__up";
+                break;
+        }
     }
 
     private void CmbTheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -206,12 +226,12 @@ public partial class MainWindow : FluentWindow
             double sPing = pings.Count > 0 ? pings.Average() : 0;
             TxtSpeedPing.Text = pings.Count > 0 ? $"{sPing:F1} мс" : "—";
 
-            // 2. Входящая (8 потоков, 15 сек для разгона)
-            TxtSpeedPhase.Text = "Шаг 2/3: разгон и замер входящей (15 сек, 8 потоков)...";
+            // 2. Входящая (12 потоков, 15 сек)
+            TxtSpeedPhase.Text = "Шаг 2/3: замер входящей скорости (15 сек, 12 потоков)...";
             var downDuration = TimeSpan.FromSeconds(15);
             var downSw = Stopwatch.StartNew();
             long totalDown = 0;
-            const int streamsCount = 8;
+            const int streamsCount = 12;
 
             var uiTimer = Task.Run(async () =>
             {
@@ -219,7 +239,7 @@ public partial class MainWindow : FluentWindow
                 {
                     double sec = Math.Max(0.3, downSw.Elapsed.TotalSeconds);
                     double mbps = (Interlocked.Read(ref totalDown) * 8.0) / (sec * 1_000_000.0);
-                    double pct = 10 + Math.Min(1.0, sec / downDuration.TotalSeconds) * 45.0;
+                    double pct = 10 + Math.Min(1.0, sec / downDuration.TotalSeconds) * 50.0;
                     await Dispatcher.InvokeAsync(() =>
                     {
                         TxtDownload.Text = $"{mbps:F1} Мбит/с";
@@ -262,7 +282,16 @@ public partial class MainWindow : FluentWindow
             double finalDown = (totalDown * 8.0) / (Math.Max(0.3, downSw.Elapsed.TotalSeconds) * 1_000_000.0);
             TxtDownload.Text = $"{finalDown:F1} Мбит/с";
 
-            // 3. Исходящая (15 сек, устойчиво к 429/403 без падения всего теста)
+            // 3. Исходящая (если URL задан)
+            if (string.IsNullOrWhiteSpace(upUrl))
+            {
+                TxtUpload.Text = "нет URL";
+                SpeedProgress.Value = 100;
+                TxtSpeedPhase.Text = "Замер завершён (Upload URL не задан)";
+                AppendLog($"[SPEED] Ping={TxtSpeedPing.Text}, Down={finalDown:F1} Мбит/с, Up=не задан");
+                return;
+            }
+
             TxtSpeedPhase.Text = "Шаг 3/3: замер исходящей скорости (15 сек)...";
             var upDuration = TimeSpan.FromSeconds(15);
             var upSw = Stopwatch.StartNew();
@@ -275,7 +304,7 @@ public partial class MainWindow : FluentWindow
                 {
                     double sec = Math.Max(0.3, upSw.Elapsed.TotalSeconds);
                     double mbps = (Interlocked.Read(ref totalUp) * 8.0) / (sec * 1_000_000.0);
-                    double pct = 55.0 + Math.Min(1.0, sec / upDuration.TotalSeconds) * 45.0;
+                    double pct = 60.0 + Math.Min(1.0, sec / upDuration.TotalSeconds) * 40.0;
                     await Dispatcher.InvokeAsync(() =>
                     {
                         TxtUpload.Text = totalUp > 0 ? $"{mbps:F1} Мбит/с" : (rateLimited > 0 ? "лимит 429" : "— Мбит/с");
@@ -296,7 +325,7 @@ public partial class MainWindow : FluentWindow
                         using var content = new ByteArrayContent(payload);
                         using var resp = await _http.PostAsync(upUrl, content, ct);
                         int code = (int)resp.StatusCode;
-                        if (code == 429 || code == 403)
+                        if (code == 429 || code == 403 || code == 405)
                         {
                             Interlocked.Increment(ref rateLimited);
                             consecutiveLimits++;
@@ -331,8 +360,8 @@ public partial class MainWindow : FluentWindow
 
             if (totalUp == 0 && rateLimited > 0)
             {
-                TxtSpeedPhase.Text = "Завершено (Upload ограничен сервером 429/403)";
-                AppendLog($"[SPEED] Ping={TxtSpeedPing.Text}, Down={finalDown:F1} Мбит/с, Up=лимит 429/403");
+                TxtSpeedPhase.Text = "Завершено (Upload ограничен сервером)";
+                AppendLog($"[SPEED] Ping={TxtSpeedPing.Text}, Down={finalDown:F1} Мбит/с, Up=лимит");
             }
             else
             {
