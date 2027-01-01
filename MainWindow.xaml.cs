@@ -1,14 +1,165 @@
+using System.Diagnostics;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Net.NetworkInformation;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Wpf.Ui.Appearance;
+using Wpf.Ui.Controls;
+
+namespace NetXray;
+
+public partial class MainWindow : FluentWindow
+{
+    private readonly List<double> _pingHistory = new();
+    private CancellationTokenSource? _pingCts;
+    private CancellationTokenSource? _speedCts;
+    private static readonly HttpClient _http = CreateHttpClient();
+
+    public MainWindow()
+    {
+        InitializeComponent();
+    }
+
     private static HttpClient CreateHttpClient()
     {
         var handler = new HttpClientHandler
         {
-            AutomaticDecompression = System.Net.DecompressionMethods.None,
+            AutomaticDecompression = DecompressionMethods.None,
             MaxConnectionsPerServer = 16
         };
         var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) NetXray/1.0");
         client.DefaultRequestHeaders.Accept.ParseAdd("*/*");
         return client;
+    }
+
+    private void ShowDiag_Click(object sender, RoutedEventArgs e)
+    {
+        PageDiag.Visibility = Visibility.Visible;
+        PageSettings.Visibility = Visibility.Collapsed;
+    }
+
+    private void ShowSettings_Click(object sender, RoutedEventArgs e)
+    {
+        PageDiag.Visibility = Visibility.Collapsed;
+        PageSettings.Visibility = Visibility.Visible;
+    }
+
+    private void CmbTheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        switch (CmbTheme.SelectedIndex)
+        {
+            case 1: ApplicationThemeManager.Apply(ApplicationTheme.Dark); break;
+            case 2: ApplicationThemeManager.Apply(ApplicationTheme.Light); break;
+            default: ApplicationThemeManager.ApplySystemTheme(); break;
+        }
+    }
+
+    private void PingStop_Click(object sender, RoutedEventArgs e) => _pingCts?.Cancel();
+    private void SpeedStop_Click(object sender, RoutedEventArgs e) => _speedCts?.Cancel();
+
+    private async void Ping_Click(object sender, RoutedEventArgs e)
+    {
+        _pingCts?.Cancel();
+        _pingCts = new CancellationTokenSource();
+        var ct = _pingCts.Token;
+
+        string host = string.IsNullOrWhiteSpace(TxtHost.Text) ? "yandex.ru" : TxtHost.Text.Trim();
+        int count = int.TryParse(TxtCount.Text, out int c) ? Math.Clamp(c, 1, 5000) : 100;
+        int intervalMs = int.TryParse(TxtInterval.Text, out int ms) ? Math.Clamp(ms, 100, 60000) : 1000;
+
+        BtnPingStart.IsEnabled = false;
+        BtnPingStop.IsEnabled = true;
+        _pingHistory.Clear();
+        PingLine.Points = new PointCollection();
+        PingProgress.Maximum = count;
+        PingProgress.Value = 0;
+        TxtStatus.Text = $"Пингуем {host} ({count} пак., {intervalMs} мс)...";
+
+        var rtts = new List<double>();
+        int lost = 0;
+        int sent = 0;
+
+        try
+        {
+            using var ping = new Ping();
+            for (int i = 0; i < count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                sent++;
+                var sw = Stopwatch.StartNew();
+                try
+                {
+                    var reply = await ping.SendPingAsync(host, 2000);
+                    sw.Stop();
+                    if (reply.Status == IPStatus.Success)
+                    {
+                        double rtt = reply.RoundtripTime > 0 ? reply.RoundtripTime : Math.Max(0.1, sw.Elapsed.TotalMilliseconds);
+                        rtts.Add(rtt);
+                        _pingHistory.Add(rtt);
+                    }
+                    else
+                    {
+                        lost++;
+                    }
+                }
+                catch
+                {
+                    lost++;
+                }
+
+                double lossPct = (double)lost / sent * 100.0;
+                double avg = rtts.Count > 0 ? rtts.Average() : 0;
+                double max = rtts.Count > 0 ? rtts.Max() : 0;
+                double jitter = rtts.Count > 1
+                    ? rtts.Zip(rtts.Skip(1), (a, b) => Math.Abs(a - b)).Average()
+                    : 0;
+
+                TxtPing.Text = rtts.Count > 0 ? $"{avg:F1} / {max:F1} мс" : "таймаут";
+                TxtJitter.Text = $"{jitter:F1} мс";
+                TxtLoss.Text = $"{lossPct:F1}% ({sent}/{count})";
+                PingProgress.Value = sent;
+                RedrawPingGraph();
+
+                if (i < count - 1)
+                {
+                    int waitMs = Math.Max(50, intervalMs - (int)sw.ElapsedMilliseconds);
+                    await Task.Delay(waitMs, ct);
+                }
+            }
+
+            AppendLog($"[PING] {host}: отправлено={sent}, потери={lost} ({(double)lost / sent * 100:F1}%), ср/макс={TxtPing.Text}, jitter={TxtJitter.Text}");
+        }
+        catch (OperationCanceledException)
+        {
+            AppendLog($"[PING] Остановлено пользователем ({sent}/{count})");
+        }
+        finally
+        {
+            BtnPingStart.IsEnabled = true;
+            BtnPingStop.IsEnabled = false;
+            TxtStatus.Text = "Готово";
+        }
+    }
+
+    private void RedrawPingGraph()
+    {
+        if (_pingHistory.Count < 2) return;
+        double maxVal = Math.Max(5, _pingHistory.Max() * 1.15);
+        var pts = new PointCollection();
+        for (int i = 0; i < _pingHistory.Count; i++)
+        {
+            double x = i * (800.0 / Math.Max(1, _pingHistory.Count - 1));
+            double y = 152 - (_pingHistory[i] / maxVal) * 140;
+            pts.Add(new Point(x, Math.Clamp(y, 6, 154)));
+        }
+        PingLine.Points = pts;
     }
 
     private async void Speed_Click(object sender, RoutedEventArgs e)
@@ -84,7 +235,7 @@
                 while (downSw.Elapsed < downDuration && !ct.IsCancellationRequested)
                 {
                     using var req = new HttpRequestMessage(HttpMethod.Get, downUrl);
-                    req.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoCache = true };
+                    req.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true };
                     using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
                     resp.EnsureSuccessStatusCode();
                     await using var stream = await resp.Content.ReadAsStreamAsync(ct);
@@ -179,3 +330,9 @@
             TxtStatus.Text = "Готово";
         }
     }
+
+    private void AppendLog(string line)
+    {
+        TxtLog.Text = $"[{DateTime.Now:HH:mm:ss}] {line}\n" + TxtLog.Text;
+    }
+}
