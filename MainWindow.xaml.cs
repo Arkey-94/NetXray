@@ -30,9 +30,9 @@ public partial class MainWindow : FluentWindow
         var handler = new HttpClientHandler
         {
             AutomaticDecompression = DecompressionMethods.None,
-            MaxConnectionsPerServer = 16
+            MaxConnectionsPerServer = 24
         };
-        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
+        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(45) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) NetXray/1.0");
         client.DefaultRequestHeaders.Accept.ParseAdd("*/*");
         return client;
@@ -156,8 +156,8 @@ public partial class MainWindow : FluentWindow
         for (int i = 0; i < _pingHistory.Count; i++)
         {
             double x = i * (800.0 / Math.Max(1, _pingHistory.Count - 1));
-            double y = 152 - (_pingHistory[i] / maxVal) * 140;
-            pts.Add(new Point(x, Math.Clamp(y, 6, 154)));
+            double y = 132 - (_pingHistory[i] / maxVal) * 120;
+            pts.Add(new Point(x, Math.Clamp(y, 6, 134)));
         }
         PingLine.Points = pts;
     }
@@ -182,6 +182,7 @@ public partial class MainWindow : FluentWindow
 
         try
         {
+            // 1. Пинг до цели
             TxtSpeedPhase.Text = "Шаг 1/3: замер пинга...";
             var pings = new List<double>();
             using (var p = new Ping())
@@ -198,49 +199,59 @@ public partial class MainWindow : FluentWindow
                             pings.Add(r.RoundtripTime > 0 ? r.RoundtripTime : Math.Max(0.1, sw.Elapsed.TotalMilliseconds));
                     }
                     catch { }
-                    SpeedProgress.Value = (i + 1) * 3;
+                    SpeedProgress.Value = (i + 1) * 2;
                     await Task.Delay(200, ct);
                 }
             }
             double sPing = pings.Count > 0 ? pings.Average() : 0;
             TxtSpeedPing.Text = pings.Count > 0 ? $"{sPing:F1} мс" : "—";
 
-            TxtSpeedPhase.Text = "Шаг 2/3: замер входящей скорости (6 потоков)...";
-            var downDuration = TimeSpan.FromSeconds(8);
+            // 2. Входящая (8 потоков, 15 сек для разгона)
+            TxtSpeedPhase.Text = "Шаг 2/3: разгон и замер входящей (15 сек, 8 потоков)...";
+            var downDuration = TimeSpan.FromSeconds(15);
             var downSw = Stopwatch.StartNew();
             long totalDown = 0;
-            const int streamsCount = 6;
+            const int streamsCount = 8;
 
             var uiTimer = Task.Run(async () =>
             {
                 while (!ct.IsCancellationRequested && downSw.Elapsed < downDuration)
                 {
-                    double sec = Math.Max(0.2, downSw.Elapsed.TotalSeconds);
+                    double sec = Math.Max(0.3, downSw.Elapsed.TotalSeconds);
                     double mbps = (Interlocked.Read(ref totalDown) * 8.0) / (sec * 1_000_000.0);
-                    double pct = 15 + Math.Min(1.0, sec / downDuration.TotalSeconds) * 42.5;
+                    double pct = 10 + Math.Min(1.0, sec / downDuration.TotalSeconds) * 45.0;
                     await Dispatcher.InvokeAsync(() =>
                     {
                         TxtDownload.Text = $"{mbps:F1} Мбит/с";
                         SpeedProgress.Value = pct;
                     });
-                    await Task.Delay(150, ct);
+                    await Task.Delay(200, ct);
                 }
             }, ct);
 
             var downTasks = Enumerable.Range(0, streamsCount).Select(async _ =>
             {
-                byte[] buf = new byte[131072];
+                byte[] buf = new byte[262144];
                 while (downSw.Elapsed < downDuration && !ct.IsCancellationRequested)
                 {
-                    using var req = new HttpRequestMessage(HttpMethod.Get, downUrl);
-                    req.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true };
-                    using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-                    resp.EnsureSuccessStatusCode();
-                    await using var stream = await resp.Content.ReadAsStreamAsync(ct);
+                    try
+                    {
+                        using var req = new HttpRequestMessage(HttpMethod.Get, downUrl);
+                        req.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true };
+                        using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+                        if (!resp.IsSuccessStatusCode)
+                        {
+                            await Task.Delay(500, ct);
+                            continue;
+                        }
+                        await using var stream = await resp.Content.ReadAsStreamAsync(ct);
 
-                    int read;
-                    while ((read = await stream.ReadAsync(buf, ct)) > 0 && downSw.Elapsed < downDuration)
-                        Interlocked.Add(ref totalDown, read);
+                        int read;
+                        while ((read = await stream.ReadAsync(buf, ct)) > 0 && downSw.Elapsed < downDuration)
+                            Interlocked.Add(ref totalDown, read);
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch { await Task.Delay(300, ct); }
                 }
             });
 
@@ -248,11 +259,12 @@ public partial class MainWindow : FluentWindow
             downSw.Stop();
             try { await uiTimer; } catch { }
 
-            double finalDown = (totalDown * 8.0) / (Math.Max(0.2, downSw.Elapsed.TotalSeconds) * 1_000_000.0);
+            double finalDown = (totalDown * 8.0) / (Math.Max(0.3, downSw.Elapsed.TotalSeconds) * 1_000_000.0);
             TxtDownload.Text = $"{finalDown:F1} Мбит/с";
 
-            TxtSpeedPhase.Text = "Шаг 3/3: замер исходящей скорости (Upload)...";
-            var upDuration = TimeSpan.FromSeconds(8);
+            // 3. Исходящая (15 сек, устойчиво к 429/403 без падения всего теста)
+            TxtSpeedPhase.Text = "Шаг 3/3: замер исходящей скорости (15 сек)...";
+            var upDuration = TimeSpan.FromSeconds(15);
             var upSw = Stopwatch.StartNew();
             long totalUp = 0;
             int rateLimited = 0;
@@ -261,15 +273,15 @@ public partial class MainWindow : FluentWindow
             {
                 while (!ct.IsCancellationRequested && upSw.Elapsed < upDuration)
                 {
-                    double sec = Math.Max(0.2, upSw.Elapsed.TotalSeconds);
+                    double sec = Math.Max(0.3, upSw.Elapsed.TotalSeconds);
                     double mbps = (Interlocked.Read(ref totalUp) * 8.0) / (sec * 1_000_000.0);
-                    double pct = 57.5 + Math.Min(1.0, sec / upDuration.TotalSeconds) * 42.5;
+                    double pct = 55.0 + Math.Min(1.0, sec / upDuration.TotalSeconds) * 45.0;
                     await Dispatcher.InvokeAsync(() =>
                     {
-                        TxtUpload.Text = $"{mbps:F1} Мбит/с";
+                        TxtUpload.Text = totalUp > 0 ? $"{mbps:F1} Мбит/с" : (rateLimited > 0 ? "лимит 429" : "— Мбит/с");
                         SpeedProgress.Value = pct;
                     });
-                    await Task.Delay(150, ct);
+                    await Task.Delay(200, ct);
                 }
             }, ct);
 
@@ -279,19 +291,33 @@ public partial class MainWindow : FluentWindow
                 int consecutiveLimits = 0;
                 while (upSw.Elapsed < upDuration && !ct.IsCancellationRequested)
                 {
-                    using var content = new ByteArrayContent(payload);
-                    using var resp = await _http.PostAsync(upUrl, content, ct);
-                    if ((int)resp.StatusCode == 429 || (int)resp.StatusCode == 403)
+                    try
+                    {
+                        using var content = new ByteArrayContent(payload);
+                        using var resp = await _http.PostAsync(upUrl, content, ct);
+                        int code = (int)resp.StatusCode;
+                        if (code == 429 || code == 403)
+                        {
+                            Interlocked.Increment(ref rateLimited);
+                            consecutiveLimits++;
+                            if (consecutiveLimits >= 2) break;
+                            await Task.Delay(1500, ct);
+                            continue;
+                        }
+                        if (!resp.IsSuccessStatusCode)
+                        {
+                            Interlocked.Increment(ref rateLimited);
+                            break;
+                        }
+                        consecutiveLimits = 0;
+                        Interlocked.Add(ref totalUp, payload.Length);
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch
                     {
                         Interlocked.Increment(ref rateLimited);
-                        consecutiveLimits++;
-                        if (consecutiveLimits >= 3) break;
-                        await Task.Delay(800, ct);
-                        continue;
+                        break;
                     }
-                    consecutiveLimits = 0;
-                    if (!resp.IsSuccessStatusCode) break;
-                    Interlocked.Add(ref totalUp, payload.Length);
                 }
             });
 
@@ -299,14 +325,14 @@ public partial class MainWindow : FluentWindow
             upSw.Stop();
             try { await upUiTimer; } catch { }
 
-            double finalUp = (totalUp * 8.0) / (Math.Max(0.2, upSw.Elapsed.TotalSeconds) * 1_000_000.0);
+            double finalUp = (totalUp * 8.0) / (Math.Max(0.3, upSw.Elapsed.TotalSeconds) * 1_000_000.0);
             TxtUpload.Text = totalUp > 0 ? $"{finalUp:F1} Мбит/с" : "лимит 429";
             SpeedProgress.Value = 100;
 
             if (totalUp == 0 && rateLimited > 0)
             {
-                TxtSpeedPhase.Text = "Upload заблокирован лимитом сервера (429/403)";
-                AppendLog($"[SPEED] Ping={TxtSpeedPing.Text}, Down={finalDown:F1} Мбит/с, Up=лимит (смени URL Upload в настройках)");
+                TxtSpeedPhase.Text = "Завершено (Upload ограничен сервером 429/403)";
+                AppendLog($"[SPEED] Ping={TxtSpeedPing.Text}, Down={finalDown:F1} Мбит/с, Up=лимит 429/403");
             }
             else
             {
