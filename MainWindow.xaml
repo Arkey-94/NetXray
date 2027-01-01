@@ -174,14 +174,18 @@
                 <ui:TextBox x:Name="TxtInterval" Text="1000" Margin="0,0,0,10" />
 
                 <TextBlock Text="Режим подбора Download" Margin="0,0,0,4" />
-                <ComboBox x:Name="CmbPreset" SelectionChanged="CmbPreset_SelectionChanged" Width="420" HorizontalAlignment="Left" Margin="0,0,0,10">
-                    <ComboBoxItem Content="Автоподбор по скорости (все кандидаты)" IsSelected="True" />
+                <ComboBox x:Name="CmbPreset" SelectionChanged="CmbPreset_SelectionChanged" Width="440" HorizontalAlignment="Left" Margin="0,0,0,10">
+                    <ComboBoxItem Content="По-умолчанию (CentOS Stream 9 Yandex)" IsSelected="True" />
+                    <ComboBoxItem Content="Автоподбор по скорости (все кандидаты)" />
                     <ComboBoxItem Content="Только встроенные зеркала / CDN" />
                     <ComboBoxItem Content="Свой список URL (ниже)" />
                 </ComboBox>
 
                 <TextBlock Text="Дополнительные URL Download (через запятую, опционально)" Margin="0,0,0,4" />
                 <ui:TextBox x:Name="TxtDownUrl" Text="" Margin="0,0,0,10" />
+
+                <TextBlock Text="Дополнительные URL Upload (через запятую, опционально)" Margin="0,0,0,4" />
+                <ui:TextBox x:Name="TxtUpUrl" Text="" Margin="0,0,0,10" />
 
                 <TextBlock Text="Длительность каждого теста скорости, сек" Margin="0,0,0,4" />
                 <ui:TextBox x:Name="TxtSpeedSec" Text="15" Margin="0,0,0,10" />
